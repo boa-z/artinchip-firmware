@@ -1,7 +1,7 @@
 {
   "rtthread_commits": {
-    "d133cbs-qfn88-v1-2": "f5b9fe3eaa23331d1781a38b19f2926995c96372",
-    "d213ecv-demo-v4-0": "d194ab7798a67a42f2c621849d379043ff0d5c98"
+    "d133cbs-qfn88-v1-2": "2105656bdec16c65265830efbddf3641b5dc6405",
+    "d213ecv-demo-v4-0": "2105656bdec16c65265830efbddf3641b5dc6405"
   },
   "linux_commit": "37ee6d920103136fb0018ae462292565f623dc07",
   "luban_lite_commit": "90a740fe9c1b663ea52ec3f7e1af35acde200aea",
