@@ -6,10 +6,10 @@ import os
 from pathlib import Path
 import subprocess
 
-from . import d13x
+from . import rtthread
 from .bundle import artifacts, check_plan, publish, validate
 from .formats import parse_aiburn, require
-from .profiles import D133, D213, D33X, PROFILES
+from .profiles import D133, D213, D33X, PROFILES, RTTHREAD
 
 
 def run(args):
@@ -27,10 +27,11 @@ def run(args):
             if part.name != 'image.info':
                 (args.out / part.name).write_bytes(part.payload)
     elif args.command == 'rtthread':
-        binary = d13x.read_bsp(args.bsp)
+        binary = rtthread.read_bsp(args.bsp, target)
         epoch = int(os.environ.get('SOURCE_DATE_EPOCH', '1767225600'))
-        files = d13x.boot_files(d13x.resources(args.sdk))
-        files['image.target.os'] = d13x.fit(binary, epoch)
+        inputs = rtthread.resources(args.sdk, target, args.boot)
+        files = rtthread.boot_files(inputs, target)
+        files['image.target.os'] = rtthread.fit(binary, epoch)
         publish(target, files, args.out, binary)
     elif args.command == 'assemble':
         inputs = {name for name, *_ in profile.entries if name != 'image.info'}
@@ -38,7 +39,8 @@ def run(args):
         require(actual == inputs, f'Expected component set differs by {sorted(actual ^ inputs)}')
         publish(target, {n: (args.components / n).read_bytes() for n in inputs}, args.out)
     else:
-        binary = d13x.read_bsp(args.bsp) if args.bsp else None
+        require(not args.bsp or target in RTTHREAD, '--bsp requires an RT-Thread target')
+        binary = rtthread.read_bsp(args.bsp, target) if args.bsp else None
         folder = args.image.is_dir()
         image = args.image / (target + '.img') if folder else args.image
         data = image.read_bytes()
@@ -57,8 +59,9 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     show = commands.add_parser('inspect', help='List CRC-checked components without board checks')
     show.add_argument('image', type=Path)
-    rt = commands.add_parser('rtthread', help='Package a D133CCS BSP build')
-    rt.set_defaults(target=D133)
+    rt = commands.add_parser('rtthread', help='Package a native RT-Thread BSP build')
+    rt.add_argument('target', nargs='?', choices=RTTHREAD, default=D133)
+    rt.add_argument('--boot', type=Path, help='Offline D213 boot resource checkout (d213-rtthread-firmware)')
     rt.add_argument('--bsp', type=Path, required=True, help='Directory with rtthread.elf and rtthread.bin')
     rt.add_argument('--sdk', type=Path, help='Offline Luban-Lite source tree at the locked revision')
     extract = commands.add_parser('extract', help='Extract a verified Linux image into a new directory')
@@ -73,7 +76,7 @@ def main():
     check = commands.add_parser('verify', help='Verify one image or a complete artifact directory')
     check.add_argument('target', choices=PROFILES)
     check.add_argument('image', type=Path)
-    check.add_argument('--bsp', type=Path, help='Compare the embedded D133 payload with this BSP build')
+    check.add_argument('--bsp', type=Path, help='Compare the embedded RT-Thread payload with this BSP build')
     check.add_argument('--plan', action='store_true', help='Also check the offline artinchip-flash plan')
     try:
         run(parser.parse_args())

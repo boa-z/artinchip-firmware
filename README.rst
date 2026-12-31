@@ -1,30 +1,51 @@
 ArtInChip firmware
 ==================
 
-`Download the latest D133 AiBurn image <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d133cbs-qfn88-v1-2.img>`_
-or open the `release with checksums <https://github.com/boa-z/artinchip-firmware/releases/latest>`_.
-Use the **.img** directly in AiBurn. Flashing replaces the bootloader,
-environment and RT-Thread firmware. Check the chip marking first.
-This development image requires **D133CCS with 16 MiB PSRAM** and has
-only been verified offline.
+Choose one complete **.img** for your board and operating system. Use it
+directly in AiBurn. Download the matching manifest and ``SHA256SUMS`` from
+the `latest release <https://github.com/boa-z/artinchip-firmware/releases/latest>`_.
+All boards below require 128 MiB SPI NAND with 2 KiB pages and 128 KiB
+erase blocks. Back up the board before flashing.
 
-Build and check SPI NAND images for ArtInChip boards. The Python package
-extracts the AIC.FW container, FIT checks and artifact workflow from
-`artinchip-linux <https://github.com/boa-z/artinchip-linux/tree/64df077e9ddac8518f64514c7dc1532dfcbe9b9b>`_.
-A native RT-Thread build can now use the same packaging step.
+.. list-table::
+   :header-rows: 1
 
-* **D133CBS-QFN88-V1-2** packages a native RT-Thread ELF and BIN for the
-  **D133CCS with 16 MiB SiP PSRAM**. An 8 MiB D133CBS cannot use this heap.
-* **D213ECV Demo128 NAND** assembles the Linux Falcon profile with five
-  stock USB components and seven NAND targets. It preserves recovery.
-* **D33x Demo NAND** assembles the Linux profile with the factory RAM
-  updater, environment, logo and recovery. Recovery is a write target here.
+   * - Board
+     - RAM
+     - RT-Thread
+     - Linux
+   * - D213ECV-DEMO-V4-0
+     - 128 MiB DDR3
+     - `D21x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo-v4-0.img>`_
+     - `D213 Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo128-nand.img>`_
+   * - D133CBS-QFN88-V1-2
+     - D133CCS with 16 MiB SiP PSRAM
+     - `D13x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d133cbs-qfn88-v1-2.img>`_
+     - —
+   * - D33x Demo NAND
+     - 256 MiB DDR3
+     - —
+     - `D33x Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d33x-demo-nand.img>`_
 
-All three profiles use 128 MiB SPI NAND with 2 KiB pages and 128 KiB erase
-blocks. Verification runs offline. No command writes to a device.
+* **D213** uses different partition layouts for Linux and RT-Thread. Flash
+  the full image when switching systems. RT-Thread writes tinySPL, boot
+  environment and primary OS. Linux uses the Falcon layout and preserves
+  recovery. After flashing, restore NAND boot and power cycle. UART0 is
+  115200 8N1. RT-Thread should print ``D213ECV-DEMO-V4-0`` and ``msh >``.
+* **D133** requires the 16 MiB D133CCS chip even though the PCB is marked
+  D133CBS. The `board-tested D133 build 3.1 <https://github.com/boa-z/artinchip-firmware/releases/download/d133-build-3-1/d133cbs-qfn88-v1-2.img>`_
+  has SHA-256 ``39f17081e6380565aa2bd9494969a28232a622796c0396c4a3aa0c049a5d2c1b``.
+  This confirmation applies only to those bytes.
+* **D33x** also overwrites recovery. Use the Demo NAND image only on the
+  matching board.
 
-Build the D133 image
---------------------
+Check a single download on Linux with
+``sha256sum --ignore-missing -c SHA256SUMS``. Confirm the selected file
+reports OK. The separate ITB files are for inspection. No packaging or
+verification command writes to a device.
+
+Build native RT-Thread images
+-----------------------------
 
 Use Python 3.11 or later, Make, curl, dtc, fdtget and dumpimage. On Ubuntu
 install the host tools with the following command.
@@ -33,52 +54,87 @@ install the host tools with the following command.
 
    sudo apt-get install make curl device-tree-compiler u-boot-tools
 
-Use the `RT-Thread BSP <https://github.com/boa-z/rt-thread/tree/f5b9fe3eaa23331d1781a38b19f2926995c96372/bsp/artinchip/d133cbs-qfn88-v1-2>`_
-with SCons, kconfiglib and a bare-metal GCC with RV32IMAFDC/ILP32D Newlib.
-Set RTT_EXEC_PATH to the toolchain bin directory. The tool prefix defaults
-to riscv64-unknown-elf- and can be set with RTT_CC_PREFIX.
+Use SCons, kconfiglib and a bare-metal RISC-V GCC with Newlib. Set
+``RTT_EXEC_PATH`` to the toolchain bin directory. The prefix defaults to
+``riscv64-unknown-elf-`` and can be set with ``RTT_CC_PREFIX``.
+
+For `D213ECV <https://github.com/boa-z/rt-thread/tree/d194ab7798a67a42f2c621849d379043ff0d5c98/bsp/artinchip/d213ecv-demo-v4-0>`_
+use the native RV64GC/LP64D BSP in boa-z/rt-thread at ``d194ab7798``.
+Build from this project with a sibling RT-Thread checkout.
 
 .. code-block:: sh
 
-   export BSP="$PWD/../rt-thread/bsp/artinchip/d133cbs-qfn88-v1-2"
-   (cd "$BSP" && scons --pyconfig-silent && scons -j4)
-   make image
-   make verify
+   export TARGET=d213ecv-demo-v4-0
+   export BSP="$PWD/../rt-thread/bsp/artinchip/$TARGET"
+   make build
 
-The first build downloads four data files from the pinned
-`Luban-Lite revision <https://github.com/boa-z/luban-lite/tree/90a740fe9c1b663ea52ec3f7e1af35acde200aea>`_
-and checks their SHA-256 digests against ``artinchip_firmware/inputs.lock.json``.
-Later builds reuse the cache. To use a local SDK checkout offline, run
-``make image SDK=/path/to/luban-lite``. The build reads the PBP, tinySPL,
-PSRAM configuration and environment without running SDK scripts.
+For `D133CCS <https://github.com/boa-z/rt-thread/tree/f5b9fe3eaa23331d1781a38b19f2926995c96372/bsp/artinchip/d133cbs-qfn88-v1-2>`_
+use the RV32IMAFDC/ILP32D BSP at ``f5b9fe3eaa``. Set
+``TARGET=d133cbs-qfn88-v1-2`` and repeat the steps including the BSP
+assignment. D133 remains the default when TARGET is unset.
 
-The ELF must have one load segment at 0x40000000 with the same bytes as
-the BIN. The packager checks the heap limit, generates the PBP private
-data and redundant environments, then builds an external-data FIT with
-CRC32 and MD5 for tinySPL. The FIT must fit in the 4 MiB OS partition at
-0x180000. The optional rodata and data filesystems are omitted.
+The first build downloads four data files and checks their SHA-256
+digests against ``artinchip_firmware/inputs.lock.json``. Subsequent builds
+reuse the cache. For offline builds set ``SDK`` to the locked
+`Luban-Lite tree <https://github.com/boa-z/luban-lite/tree/90a740fe9c1b663ea52ec3f7e1af35acde200aea>`_.
+D213 also needs ``BOOT`` pointing to the
+`archived D213 resource tree <https://github.com/boa-z/d213-rtthread-firmware/tree/d80ba9a8bc53def3c0687d18097e080dd048260f>`_.
+Only the unchanged D21x pre-boot program (PBP) comes from that tree.
+The application, drivers and kernel all come from the native RT-Thread BSP.
+The packager does not execute SDK scripts.
 
-The output directory ``artifacts/d133cbs-qfn88-v1-2/`` contains the complete
-AiBurn image, a JSON manifest, ``d13x_os.itb`` and ``SHA256SUMS``. Set
-``OUT`` to use a different directory. With the same input bytes the FIT
-timestamp is reproducible via SOURCE_DATE_EPOCH (default 1767225600).
+D213 uses the 30,000-byte PBP with the demo128-nand SDK 1.3.3 tinySPL,
+DDR parameters and environment. The resulting 410,640-byte loader fits
+the NAND updater's 202-entry page table including its own page. Using
+the larger 1.3.3 PBP with this tinySPL would require 203 entries.
+The loader runs at 0x47b80100 in the reserved top 8 MiB of DDR.
+The packager checks the 120 MiB application limit, ELF64 load segments,
+zero-filled alignment gaps and exact BIN bytes. D133 requires one ELF32
+load segment and a 16 MiB heap limit. Both images use a single FIT segment
+at 0x40000000 with CRC32 and MD5 in a 4 MiB OS partition at 0x180000.
+The optional rodata and data filesystems are omitted.
+
+The directory ``artifacts/<target>/`` contains the complete AiBurn image,
+a JSON manifest, the OS FIT and ``SHA256SUMS``. Set ``OUT`` to change it.
+The FIT timestamp uses SOURCE_DATE_EPOCH (default 1767225600).
 RT-Thread itself can embed a new compilation time in the BIN.
 
-The `CI workflow <.github/workflows/ci.yml>`_ tests the formats and builds
-the pinned D133 BSP using GCC 10.2.0. It packages the same build twice
-and compares all output digests. A separate check reproduces the reference
-image from Luban-Lite's ``mk_image.py -d . -b`` with the same single-segment
-ITS, 4096 bytes of repeated ``firmware`` text and FIT timestamp 1798736113.
-The reference loader uses load address 0x40400000 and entry 0x40400100.
-These follow the demo88-nand bootloader's 8 MiB link window, 0x380000
-heap and 0x7ff00 text budget. The RT-Thread payload owns the full 16 MiB
-after handoff.
+Build and release checks
+------------------------
 
-Successful pushes to main publish the checked files to GitHub Releases.
-The publish job downloads the assets again and compares each file with
-the tested bundle. Each release has its own tag. Manual runs on main
-can disable publication and retain just the Actions artifact for seven
-days. Pull requests only run checks.
+The `Actions matrix <.github/workflows/ci.yml>`_ covers RT-Thread on
+D13x and D21x and Linux on D21x and D33x. All four jobs check the
+offline artinchip-flash plan. The RT-Thread jobs build with GCC 10.2.0,
+repeat packaging and reproduce complete Luban-Lite reference images.
+The reference input for ``mk_image.py -d . -b`` is 4096 bytes of repeated
+``firmware`` text with FIT timestamp 1798736113 for D133 and 1798737280
+for D213. D213 also boots from a disposable NAND in QEMU, verifies the
+FIT CRC and runs ``free`` at the MSH prompt. The model provides initialized
+DDR. Physical USB flashing and DDR training need board tests.
+
+The `Linux build matrix <https://github.com/boa-z/artinchip-linux/actions/workflows/ci.yml>`_
+builds the two Linux systems from source. This workflow downloads their
+locked release images, checks SHA-256, extracts and repacks the components
+and requires identical bytes. Update the producer commit, release tag and
+both image digests together in the input lock when promoting a Linux build.
+
+Successful pushes to main publish one versioned release after the whole
+matrix passes. The release job revalidates every bundle, uploads a draft,
+downloads and compares each asset, then promotes the draft to Latest if
+main still points to the tested commit. The combined SHA256SUMS covers
+the images, manifests, FITs, notices and release.json. The index records
+the packaging commit, source revisions, Linux release and per-board hashes.
+
+Manual runs accept scope values ``all``, ``rtthread``, ``linux``, ``d13x``,
+``d21x`` and ``d33x``. Only ``all`` on main with publication enabled can
+publish a manual release. Other manual builds retain their Actions artifacts
+for seven days. Pull requests only run checks.
+
+.. code-block:: sh
+
+   gh workflow run ci.yml -f scope=rtthread -f publish=false
+   gh workflow run ci.yml -f scope=d21x -f publish=false
+   gh workflow run ci.yml --ref main -f scope=all -f publish=true
 
 Use the CLI in a downstream build
 ---------------------------------
@@ -90,15 +146,15 @@ standard library.
 
 .. code-block:: sh
 
-   aicfw rtthread --bsp "$BSP" --out out/d133
-   aicfw verify d133cbs-qfn88-v1-2 out/d133 --bsp "$BSP"
-   aicfw inspect out/d133/d133cbs-qfn88-v1-2.img
+   aicfw rtthread "$TARGET" --bsp "$BSP" --out out/rtthread
+   aicfw verify "$TARGET" out/rtthread --bsp "$BSP"
+   aicfw inspect "out/rtthread/$TARGET.img"
 
 Verify a directory to check the manifest, FIT and checksums together.
 Verify an image file to check the container and the selected profile.
 Pass ``--bsp`` for an independent comparison with the local ELF and BIN.
 With artinchip-flash installed, ``--plan`` checks its offline component
-selection and CRCs. The two D133 environment entries are optional.
+selection and CRCs. Both RT-Thread environment entries are optional.
 Checksums detect changes. They do not authenticate firmware or establish
 that the board boots.
 

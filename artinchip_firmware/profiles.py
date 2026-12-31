@@ -10,6 +10,8 @@ from .formats import encode_aiburn, parse_aiburn, partition_map, require
 LOCK = json.loads(Path(__file__).with_name('inputs.lock.json').read_text())
 INFO = ('image.info', '', 0xffffffff, 'required', 'info.bin')
 D133 = 'd133cbs-qfn88-v1-2'
+D213_RT = 'd213ecv-demo-v4-0'
+RTTHREAD = (D133, D213_RT)
 D213 = 'd213ecv-demo128-nand'
 D33X = 'd33x-demo-nand'
 
@@ -60,12 +62,12 @@ def linux_entries(ram, targets, files):
         yield 'image.target.' + name, part, 0xffffffff, attrs, filename
 
 
-def rtthread_entries():
-    yield 'image.updater.psram', '', 0x30044000, 'required;run', 'usbupg-psram-init.aic'
-    yield 'image.updater.spl', '', 0x40100000, 'required;run', 'bootloader.aic'
+def rtthread_entries(platform, ram, init_addr, spl_addr):
+    yield f'image.updater.{ram}', '', init_addr, 'required;run', f'usbupg-{ram}-init.aic'
+    yield 'image.updater.spl', '', spl_addr, 'required;run', 'bootloader.aic'
     yield INFO
     for name, filename in [('spl', 'bootloader.aic'), ('env', 'env.bin'),
-                           ('env_r', 'env.bin'), ('os', 'd13x_os.itb')]:
+                           ('env_r', 'env.bin'), ('os', f'{platform}_os.itb')]:
         attrs = 'mtd;optional' if name in ('env', 'env_r') else 'mtd;required'
         yield 'image.target.' + name, name, 0xffffffff, attrs, filename
 
@@ -94,5 +96,12 @@ PROFILES = {
         'd13x', 'demo88-nand',
         nand(dict(spl=1024, env=256, env_r=256, os=4096, os_r=4096, rodata=14336,
                   rodata_r=14336, data=40960, data_r=40960, refresh=1024, unused=9728)),
-        tuple(rtthread_entries()), LOCK['d133'], extended=True),
+        tuple(rtthread_entries('d13x', 'psram', 0x30044000, 0x40100000)),
+        LOCK['d133'], extended=True),
+    D213_RT: Profile(
+        'd21x', 'demo128_nand',
+        nand(dict(spl=1024, env=256, env_r=256, os=4096, os_r=4096, rodata=12288,
+                  rodata_r=12288, data=40960, data_r=40960, refresh=1024, unused=13824)),
+        tuple(rtthread_entries('d21x', 'ddr', 0x103000, 0x41000000)),
+        LOCK['d213_rt'], extended=True),
 }

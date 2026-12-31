@@ -1,5 +1,9 @@
 {
-  "linux_commit": "64df077e9ddac8518f64514c7dc1532dfcbe9b9b",
+  "rtthread_commits": {
+    "d133cbs-qfn88-v1-2": "f5b9fe3eaa23331d1781a38b19f2926995c96372",
+    "d213ecv-demo-v4-0": "d194ab7798a67a42f2c621849d379043ff0d5c98"
+  },
+  "linux_commit": "37ee6d920103136fb0018ae462292565f623dc07",
   "luban_lite_commit": "90a740fe9c1b663ea52ec3f7e1af35acde200aea",
   "sdk": {
     "bsp/artinchip/sys/d13x/d13x.pbp": "2ea5a11db5d1a4e4486a17c60a3c22227f87172939a06d510f12cbee2739b1e5",
@@ -30,5 +34,38 @@
     "image.target.spl": "9fb583c5c7b7f72d1f48e13288b4e43627bbe98bdc8eb0c855ef0d226fd831f7",
     "image.target.env": "243357bd57ad3543cb9afb9a35eec34f3092e4e3efc75399f5ac510880db6e58",
     "image.target.env_r": "243357bd57ad3543cb9afb9a35eec34f3092e4e3efc75399f5ac510880db6e58"
+  },
+  "d21x_sdk": {
+    "target/d21x/demo128-nand/pack/ddr_init.json": "bdea94bcf922d51300e5e9ffa9b919382a416f9110a5194fa621ef9f21e811cb",
+    "target/d21x/demo128-nand/pack/env.txt": "cc0c19b9212c14220190db638a7826889461e93d9f675b32af9e1124ebc88680",
+    "target/d21x/demo128-nand/pack/bootloader.bin": "c45db245c2848096aa7f2107a7de6ca4351161cbeb9627868c0f8919ccaa5ceb"
+  },
+  "d21x_boot_commit": "d80ba9a8bc53def3c0687d18097e080dd048260f",
+  "d21x_boot": {
+    "vendor/boot/d213-demo128-nand/d21x.pbp": "4e0445af81276112cafa839c2060a3758ed1c0c799b2eb8197cd80621364d3ea"
+  },
+  "d21x_notices": {
+    "vendor/artinchip/SDK-NOTICE.txt": "1e0b575ee48d0ef4cefe79ece660fef8b38286d94b5499433cb4da817566f8be",
+    "docs/RUNTIME_LICENSES.txt": "d47adef19188999c98f9c80201af156b8bfebeb448aae77d555eed8f41098725"
+  },
+  "d213_rt": {
+    "image.updater.ddr": "ca9091fba3a7f71f12c4066743214db406ba069bca475e9818cf8476bb07d207",
+    "image.updater.spl": "1df4251b231b8af329776b6ff5a69003dfbe87c791f6891c8bd822f3602e8c77",
+    "image.target.spl": "1df4251b231b8af329776b6ff5a69003dfbe87c791f6891c8bd822f3602e8c77",
+    "image.target.env": "428f65a98ef678a20c7c65622523b2e76f97677ae702e431ad3467281b2750ff",
+    "image.target.env_r": "428f65a98ef678a20c7c65622523b2e76f97677ae702e431ad3467281b2750ff"
+  },
+  "linux_release": {
+    "tag": "linux-build-24-1",
+    "images": {
+      "d213ecv-demo128-nand": {
+        "name": "d213ecv-demo-v4-0-spinand.img",
+        "sha256": "abc876b2c5d44c2bbc8be67c7a2d50194a0c843e3b8a862c038e020ebd5a051a"
+      },
+      "d33x-demo-nand": {
+        "name": "d33x-demo-nand.img",
+        "sha256": "727c2a344cc0bbdbf86c28335b9c2c2d564146e79c6084eb85db782be7c00584"
+      }
+    }
   }
 }

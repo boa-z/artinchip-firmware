@@ -7,9 +7,9 @@ import subprocess
 import tempfile
 import zlib
 
-from . import d13x
+from . import rtthread
 from .formats import require, sha256
-from .profiles import D133, LOCK, PROFILES
+from .profiles import D133, LOCK, PROFILES, RTTHREAD
 
 
 def validate(target, image, binary=None):
@@ -18,21 +18,32 @@ def validate(target, image, binary=None):
     report = dict(target=target, version=version, media='spi-nand', bytes=len(image),
                   sha256=hashlib.sha256(image).hexdigest(), components=records,
                   hardware_flash='not_verified')
-    if target == D133:
-        require(version == '1.0.0', 'D133 FIT and container versions disagree')
+    if target in RTTHREAD:
+        require(version == '1.0.0', 'RT-Thread FIT and container versions disagree')
         payload = next(p.payload for p in parts if p.name == 'image.target.os')
-        report.update(soc='D133CCS', psram_mib=16, luban_lite=LOCK['luban_lite_commit'],
-                      sdk_inputs=LOCK['sdk'], fit=d13x.verify_fit(payload, binary))
+        if target == D133:
+            report.update(soc='D133CCS', psram_mib=16, luban_lite=LOCK['luban_lite_commit'],
+                          sdk_inputs=LOCK['sdk'])
+        else:
+            spl = next(p.payload for p in parts if p.name == 'image.target.spl')
+            report.update(soc='D213ECV', ddr3_mib=128, luban_lite=LOCK['luban_lite_commit'],
+                          sdk_inputs=LOCK['d21x_sdk'],
+                          boot_revision=LOCK['d21x_boot_commit'], boot_inputs=LOCK['d21x_boot'],
+                          spl_table_entries=rtthread.spl_pages(len(spl)))
+        report['fit'] = rtthread.verify_fit(payload, binary)
     else:
-        require(binary is None, 'BSP comparison is only available for D133')
+        require(binary is None, 'BSP comparison is only available for RT-Thread')
         report['linux_profile_revision'] = LOCK['linux_commit']
+        release = LOCK['linux_release']
+        if release['images'][target]['sha256'] == report['sha256']:
+            report['linux_release'] = release['tag']
     return report, parts
 
 
 def artifacts(target, data, report, parts):
     result = {target + '.img': data, target + '.json': (json.dumps(report, indent=2) + '\n').encode()}
-    if target == D133:
-        result['d13x_os.itb'] = next(p.payload for p in parts if p.name == 'image.target.os')
+    if target in RTTHREAD:
+        result[PROFILES[target].platform + '_os.itb'] = next(p.payload for p in parts if p.name == 'image.target.os')
     sums = ''.join(f'{hashlib.sha256(raw).hexdigest()}  {name}\n' for name, raw in result.items())
     result['SHA256SUMS'] = sums.encode()
     return result
