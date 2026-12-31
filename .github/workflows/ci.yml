@@ -118,24 +118,38 @@ jobs:
               raise SystemExit(f'Luban-Lite image mismatch: {actual}')
           PY
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
-        if: matrix.os == 'rtthread' && matrix.soc == 'd21x'
+        if: matrix.os == 'rtthread'
         id: emulator
         with:
-          path: .cache/emulator/qemu-system-riscv64
-          key: qemu-ubuntu24-${{ runner.arch }}-${{ env.QEMU_REV }}
-      - name: Cold boot D213 RT-Thread from the packaged NAND targets
-        if: matrix.os == 'rtthread' && matrix.soc == 'd21x'
+          path: .cache/boot
+          key: nand-v1-ubuntu24-${{ runner.arch }}-${{ matrix.soc }}-${{ env.QEMU_REV }}
+      - name: Cold boot RT-Thread from the packaged NAND targets
+        if: matrix.os == 'rtthread'
         run: |
-          sudo apt-get install -y ninja-build libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev
+          sudo apt-get install -y ninja-build libglib2.0-dev zlib1g-dev libfdt-dev
+          arch=riscv64
+          if [[ '${{ matrix.soc }}' == d13x ]]; then
+            arch=riscv32
+          fi
           if [[ '${{ steps.emulator.outputs.cache-hit }}' != true ]]; then
             git init -q .cache/qemu
             git -C .cache/qemu fetch --depth=1 https://github.com/boa-z/qemu-artinchip.git "$QEMU_REV"
             git -C .cache/qemu checkout --detach "$QEMU_REV"
-            mkdir -p .cache/emulator
-            (cd .cache/emulator && ../qemu/configure --target-list=riscv64-softmmu --enable-fdt=system \
-              --disable-docs --disable-werror && ninja -j4 qemu-system-riscv64)
+            mkdir -p .cache/emulator .cache/boot
+            if [[ $arch == riscv32 ]]; then
+              # Match the 16 MiB D133CCS installed on the target board.
+              board=.cache/qemu/hw/riscv/artinchip_d13x_boards.c
+              grep -Fxq '#define D13X_PSRAM_SIZE (8 * MiB)' "$board"
+              sed -i 's/^#define D13X_PSRAM_SIZE .*/#define D13X_PSRAM_SIZE (16 * MiB)/' "$board"
+              cp .cache/qemu/pc-bios/artinchip-d13x-nand-rom.bin .cache/boot/
+            fi
+            (cd .cache/emulator && ../qemu/configure --target-list="$arch-softmmu" --enable-fdt=system \
+              --disable-docs --disable-werror --disable-debug-info --without-default-features \
+              --enable-tcg && ninja -j4 "qemu-system-$arch")
+            cp ".cache/emulator/qemu-system-$arch" .cache/boot/
           fi
-          PYTHONPATH=. python3 tests/boot_d213.py .cache/emulator/qemu-system-riscv64 "artifacts/$TARGET/$TARGET.img"
+          PYTHONPATH=. python3 tests/boot_rtthread.py ".cache/boot/qemu-system-$arch" \
+            "artifacts/$TARGET/$TARGET.img" --target "$TARGET" --bios-dir .cache/boot
       - name: Reassemble the pinned artinchip-linux release and compare all bytes
         if: matrix.os == 'linux'
         run: |

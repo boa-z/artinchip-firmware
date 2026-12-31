@@ -108,9 +108,12 @@ offline artinchip-flash plan. The RT-Thread jobs build with GCC 10.2.0,
 repeat packaging and reproduce complete Luban-Lite reference images.
 The reference input for ``mk_image.py -d . -b`` is 4096 bytes of repeated
 ``firmware`` text with FIT timestamp 1798736113 for D133 and 1798737280
-for D213. D213 also boots from a disposable NAND in QEMU, verifies the
-FIT CRC and runs ``free`` at the MSH prompt. The model provides initialized
-DDR. Physical USB flashing and DDR training need board tests.
+for D213. Both RT-Thread targets boot from disposable W25N01GV NAND
+in QEMU. CI checks the FIT CRC, board banner, default devices and the
+MSH heap report. The D133 job adjusts only the pinned emulator's Demo88
+PSRAM size to 16 MiB for the installed D133CCS and runs the original PBP.
+The D213 model supplies initialized DDR. Physical USB flashing, electrical
+timing and real memory training still need board tests.
 
 The `Linux build matrix <https://github.com/boa-z/artinchip-linux/actions/workflows/ci.yml>`_
 builds the two Linux systems from source. This workflow downloads their
