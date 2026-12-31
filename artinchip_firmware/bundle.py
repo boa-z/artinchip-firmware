@@ -57,7 +57,7 @@ def check_plan(image, parts):
     cmd = ['artinchip-flash', 'burn', image, '--plan', '--json']
     plan = json.loads(subprocess.check_output(cmd))
     require(plan['mode'] == 0 and len(plan['components']) == len(parts), 'Expected full-disk plan')
-    for item, part in zip(plan['components'], parts):
+    for item, part in zip(plan['components'], parts, strict=True):
         require(item['name'] == part.name and item['partition'] == part.partition
                 and item['size'] == len(part.payload) and int(item['crc'], 16) == zlib.crc32(part.payload),
                 f'Flash plan mismatch: {part.name}')

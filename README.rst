@@ -59,7 +59,15 @@ RT-Thread itself can embed a new compilation time in the BIN.
 
 The `CI workflow <.github/workflows/ci.yml>`_ tests the formats and builds
 the pinned D133 BSP using GCC 10.2.0. It packages the same build twice
-and compares all output digests. Manual runs with the upload option retain
+and compares all output digests. A separate check reproduces the reference
+image from Luban-Lite's ``mk_image.py -d . -b`` with the same single-segment
+ITS, 4096 bytes of repeated ``firmware`` text and FIT timestamp 1798736113.
+The reference loader uses load address 0x40400000 and entry 0x40400100.
+These follow the demo88-nand bootloader's 8 MiB link window, 0x380000
+heap and 0x7ff00 text budget. The RT-Thread payload owns the full 16 MiB
+after handoff.
+
+Manual runs with the upload option retain
 the verified bundle for seven days. There is no automatic release.
 
 Use the CLI in a downstream build

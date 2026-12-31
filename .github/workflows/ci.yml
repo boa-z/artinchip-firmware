@@ -64,6 +64,18 @@ jobs:
           out=artifacts/d133cbs-qfn88-v1-2
           make image OUT="$RUNNER_TEMP/rebuilt"
           (cd "$RUNNER_TEMP/rebuilt" && sha256sum -c "$GITHUB_WORKSPACE/$out/SHA256SUMS")
+      - name: Compare with the Luban-Lite demo88-nand reference image
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          from artinchip_firmware import d13x
+
+          files = d13x.boot_files(d13x.resources())
+          files['image.target.os'] = d13x.fit(b'firmware' * 512, 1798736113)
+          digest = hashlib.sha256(d13x.BOARD.encode(files)).hexdigest()
+          if digest != '266551c1c331913c095c5956249023243d201b76b6f157294b65bb4dbc6e0716':
+              raise SystemExit(f'Luban-Lite image mismatch: {digest}')
+          PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: github.event_name == 'workflow_dispatch' && inputs.upload
         with:

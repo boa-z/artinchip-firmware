@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
+import hashlib
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from artinchip_firmware import check_aic
-from artinchip_firmware import d13x
+from artinchip_firmware import check_aic, d13x
 from artinchip_firmware.profiles import D133, LOCK
 
 
@@ -25,6 +25,12 @@ class TestD133(unittest.TestCase):
             d13x.verify_fit(fit[:-1] + b'x')
         with self.assertRaisesRegex(ValueError, 'exceeds'):
             d13x.fit(bytes((4 << 20) - 2047), 0)
+
+    def test_sdk_fit_bytes(self):
+        # SDK elf_parse.py and mk_image.py with the demo88-nand single-segment ITS.
+        fit = d13x.fit(b'firmware' * 512, 1798736113)
+        self.assertEqual(hashlib.sha256(fit).hexdigest(),
+                         '5a86437f69f109c1daf0460bf34a29199ddd08661067fa67ace57a9323540224')
 
     def test_boot_headers(self):
         private = bytes(2048)
