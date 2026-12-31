@@ -1,6 +1,13 @@
 ArtInChip firmware
 ==================
 
+`Download the latest D133 AiBurn image <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d133cbs-qfn88-v1-2.img>`_
+or open the `release with checksums <https://github.com/boa-z/artinchip-firmware/releases/latest>`_.
+Use the **.img** directly in AiBurn. Flashing replaces the bootloader,
+environment and RT-Thread firmware. Check the chip marking first.
+This development image requires **D133CCS with 16 MiB PSRAM** and has
+only been verified offline.
+
 Build and check SPI NAND images for ArtInChip boards. The Python package
 extracts the AIC.FW container, FIT checks and artifact workflow from
 `artinchip-linux <https://github.com/boa-z/artinchip-linux/tree/64df077e9ddac8518f64514c7dc1532dfcbe9b9b>`_.
@@ -67,8 +74,11 @@ These follow the demo88-nand bootloader's 8 MiB link window, 0x380000
 heap and 0x7ff00 text budget. The RT-Thread payload owns the full 16 MiB
 after handoff.
 
-Manual runs with the upload option retain
-the verified bundle for seven days. There is no automatic release.
+Successful pushes to main publish the checked files to GitHub Releases.
+The publish job downloads the assets again and compares each file with
+the tested bundle. Each release has its own tag. Manual runs on main
+can disable publication and retain just the Actions artifact for seven
+days. Pull requests only run checks.
 
 Use the CLI in a downstream build
 ---------------------------------
