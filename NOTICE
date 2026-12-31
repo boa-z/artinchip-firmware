@@ -1,0 +1,16 @@
+The host-side firmware formats, profiles, tests and artifact handling derive
+from boa-z/artinchip-linux, MIT, Copyright (c) 2026 boa-z.
+https://github.com/boa-z/artinchip-linux/tree/64df077e9ddac8518f64514c7dc1532dfcbe9b9b
+
+The source modules include scripts/aic_firmware.py, scripts/d213_aicfw.py,
+scripts/nightly.py, board/artinchip/d33x-demo-nand/aicfw.py and boot_image.py.
+The standalone implementation adds Luban-Lite extended META fields and a
+D133CCS profile. The two Linux stock hash lists come from ind.lock.json
+and stock.lock.json in their respective board directories.
+
+D133 board data and the reference image format come from ArtInChip Luban-Lite.
+https://github.com/boa-z/luban-lite/tree/90a740fe9c1b663ea52ec3f7e1af35acde200aea
+The exact paths and digests of build inputs are in artinchip_firmware/inputs.lock.json.
+The SDK, its bootloader and PBP, RT-Thread, the toolchain and any Linux
+components retain their respective licenses. The MIT license for this
+package does not cover those external components or generated images.

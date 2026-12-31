@@ -1,0 +1,34 @@
+{
+  "linux_commit": "64df077e9ddac8518f64514c7dc1532dfcbe9b9b",
+  "luban_lite_commit": "90a740fe9c1b663ea52ec3f7e1af35acde200aea",
+  "sdk": {
+    "bsp/artinchip/sys/d13x/d13x.pbp": "2ea5a11db5d1a4e4486a17c60a3c22227f87172939a06d510f12cbee2739b1e5",
+    "target/d13x/demo88-nand/pack/bootloader.bin": "d0199af290e03194a35da93966684122ebcaacaf8d7812be62e7e07ad790f97a",
+    "target/d13x/demo88-nand/pack/pbp_cfg.json": "825ba3acfe5b95afdb43ef192818596ee46a29cf768d752ea05ce14e5df05505",
+    "target/d13x/demo88-nand/pack/env.txt": "cc0c19b9212c14220190db638a7826889461e93d9f675b32af9e1124ebc88680"
+  },
+  "d213": {
+    "image.updater.ddr": "92fb11a2e07859715b8e267f4460c4f642477012c00a2ca721a872a8f0da0326",
+    "image.updater.env": "6a878f7a8e251ae27ea95acad6fb13102a7f31cb9bc172d8ef09366144a26d4d",
+    "image.updater.logo": "df44b0c9164e99dd8e287cf4d78f799269610ac772f153021df3e0ffa03e8760",
+    "image.updater.spl": "9a12ee6f0720ea81a13c2b0d1ea9202581df1027b98689708d85bd30f523ff1e",
+    "image.updater.uboot": "1322be4c8ee2e4f962190b673f3ba3e3617db440c77ff85c05948e3e9d3f2aa3"
+  },
+  "d33x": {
+    "image.updater.ddr": "f157e6d9de4f425216e4610062aea1a7568601eb1e1aa1c1b2974ade1a77dd1f",
+    "image.updater.env": "fa4e1a223d360fee43c896b946ff737e8aa96196a3dee3533b3f7589fd557111",
+    "image.updater.uboot": "43614200860ccdf7978fa27c64067a15d5900253c740de1a3971d2183a8b348c",
+    "image.updater.logo": "b4b8556c4c863aa96ab2028faec475180d196ea774eb4a68cb49b54606387321",
+    "image.updater.spl": "54511ffc949358a7519ef51d99637dc9a6d4417d2f8a382c5238e371ce727b07",
+    "image.target.env": "fa4e1a223d360fee43c896b946ff737e8aa96196a3dee3533b3f7589fd557111",
+    "image.target.logo": "b4b8556c4c863aa96ab2028faec475180d196ea774eb4a68cb49b54606387321",
+    "image.target.recovery": "ecbc99ab54debb26b39d88408a28a5da021c5aeee5ab70fcde90ebbb06533133"
+  },
+  "d133": {
+    "image.updater.psram": "88ba1159f97f9ca4f377b9b8596eebabb331c0a76d6b8a8884f94104cc398658",
+    "image.updater.spl": "9fb583c5c7b7f72d1f48e13288b4e43627bbe98bdc8eb0c855ef0d226fd831f7",
+    "image.target.spl": "9fb583c5c7b7f72d1f48e13288b4e43627bbe98bdc8eb0c855ef0d226fd831f7",
+    "image.target.env": "243357bd57ad3543cb9afb9a35eec34f3092e4e3efc75399f5ac510880db6e58",
+    "image.target.env_r": "243357bd57ad3543cb9afb9a35eec34f3092e4e3efc75399f5ac510880db6e58"
+  }
+}

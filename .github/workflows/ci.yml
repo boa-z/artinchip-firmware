@@ -1,0 +1,73 @@
+name: Firmware checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      upload:
+        type: boolean
+        description: Retain the verified D133 image as an Actions artifact
+        default: false
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BSP: rt-thread/bsp/artinchip/d133cbs-qfn88-v1-2
+      SOURCE_DATE_EPOCH: '1767225600'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check firmware formats and Linux profiles
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y device-tree-compiler u-boot-tools
+          make check
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: boa-z/rt-thread
+          ref: f5b9fe3eaa23331d1781a38b19f2926995c96372
+          path: rt-thread
+          persist-credentials: false
+          sparse-checkout: |
+            bsp/artinchip
+            components
+            include
+            libcpu
+            src
+            tools
+      - name: Prepare RT-Thread GCC and SCons
+        run: |
+          toolchain=riscv64-unknown-elf-toolchain-10.2.0-2020.12.8-x86_64-linux-ubuntu14
+          curl -fLsS --retry 4 -o "$RUNNER_TEMP/gcc.tar.gz" \
+            "https://github.com/RT-Thread/toolchains-ci/releases/download/v1.4/$toolchain.tar.gz"
+          echo "bd857242b7c64b1a98c56b35bc801864ac4205d03f383c7010a90c5d0bb9549a  $RUNNER_TEMP/gcc.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gcc.tar.gz" -C "$RUNNER_TEMP"
+          echo "RTT_EXEC_PATH=$RUNNER_TEMP/$toolchain/bin" >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install scons==4.8.1 kconfiglib==14.1.0
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Build the native D133CCS BSP
+        run: |
+          mkdir "$RUNNER_TEMP/packages"
+          export PKGS_DIR="$RUNNER_TEMP/packages"
+          cd "$BSP"
+          scons --pyconfig-silent
+          scons -j4
+      - name: Package, verify and reproduce the complete image
+        run: |
+          make image verify
+          out=artifacts/d133cbs-qfn88-v1-2
+          make image OUT="$RUNNER_TEMP/rebuilt"
+          (cd "$RUNNER_TEMP/rebuilt" && sha256sum -c "$GITHUB_WORKSPACE/$out/SHA256SUMS")
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: github.event_name == 'workflow_dispatch' && inputs.upload
+        with:
+          name: d133cbs-qfn88-v1-2
+          path: artifacts/d133cbs-qfn88-v1-2/
+          if-no-files-found: error
+          retention-days: 7
