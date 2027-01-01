@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 from . import catalog, nand_boot, rtthread
 from .bundle import artifacts, check_plan, validate
 from .formats import require, sha256
-from .profiles import LINUX, LOCK, PROFILES, RTTHREAD, TARGETS
+from .profiles import PROFILES
+from .registry import LINUX, LOCK, RTTHREAD, TARGETS, read_json
 
 
 def matrix(scope):
@@ -56,6 +58,9 @@ def write_json(path, value):
 
 def check_build(target, folder, bsp=None, qemu=None, sdk=None):
     job, = matrix(target)
+    # A failed recheck must not leave a previous pass in the artifact directory.
+    checks_path = folder / 'checks.json'
+    checks_path.unlink(missing_ok=True)
     image = folder / (target + '.img')
     binary = rtthread.read_bsp(bsp, target) if target in RTTHREAD and bsp else None
     report, parts = validate(target, image.read_bytes(), binary)
@@ -79,21 +84,25 @@ def check_build(target, folder, bsp=None, qemu=None, sdk=None):
     else:
         upstream(target, folder, report['sha256'])
         checks['upstream'] = 'passed'
-    write_json(folder / 'checks.json', checks)
+    write_json(checks_path, checks)
 
 
 def read_checks(job, folder, report):
-    checks = json.loads((folder / 'checks.json').read_text())
-    require(checks['target'] == job['target'] and checks['sha256'] == report['sha256']
-            and checks['revision'] == job['revision'], 'Checks refer to another build')
+    checks = read_json(folder / 'checks.json')
+    require(checks.get('target') == job['target'] and checks.get('sha256') == report['sha256']
+            and checks.get('revision') == job['revision'], 'Checks refer to another build')
     required = ['format', 'flash_plan', 'reference' if job['os'] == 'rtthread' else 'upstream']
     if job['qemu']:
         required.append('qemu_boot')
     require(all(checks.get(key) == 'passed' for key in required), 'Incomplete build checks')
+    selected = checks.get('selected', [])
+    expected = [part['name'] for part in report['components']
+                if 'required' in part['attributes'].split(';') or part['name'] in selected]
+    require(selected == expected, 'Inconsistent flash plan selection')
     if job['qemu']:
         nand_boot.verify_boot(job['target'], checks.get('emulator', {}))
     if job['os'] == 'rtthread':
-        require(checks['bin_sha256'] == report['fit']['images'][0]['sha256'], 'Wrong BSP digest')
+        require(checks.get('bin_sha256') == report['fit']['images'][0]['sha256'], 'Wrong BSP digest')
     return checks
 
 
@@ -101,6 +110,16 @@ def stage(root, out, tag, commit):
     jobs = matrix('all')
     require({p.name for p in root.iterdir()} == {job['target'] for job in jobs},
             'Expected one artifact directory per release target')
+    if out.exists():
+        raise FileExistsError(out)
+    # Keep incomplete assets private until every target and checksum passes.
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        assets = Path(tmp) / 'assets'
+        _stage_assets(root, assets, tag, commit, jobs)
+        assets.rename(out)
+
+
+def _stage_assets(root, out, tag, commit, jobs):
     out.mkdir()
     for job in jobs:
         target = job['target']
@@ -159,7 +178,7 @@ def main():
     elif args.command == 'check-build':
         check_build(args.target, args.folder, args.bsp, args.qemu, args.sdk)
     elif args.command == 'notes':
-        print(catalog.notes(json.loads(args.index.read_text()), args.run))
+        print(catalog.notes(read_json(args.index), args.run))
     elif args.command == 'readme':
         Path('README.rst').write_text(catalog.readme())
     else:
