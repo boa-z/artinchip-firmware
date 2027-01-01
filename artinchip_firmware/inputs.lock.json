@@ -40,14 +40,6 @@
     "target/d21x/demo128-nand/pack/env.txt": "cc0c19b9212c14220190db638a7826889461e93d9f675b32af9e1124ebc88680",
     "target/d21x/demo128-nand/pack/bootloader.bin": "c45db245c2848096aa7f2107a7de6ca4351161cbeb9627868c0f8919ccaa5ceb"
   },
-  "d21x_boot_commit": "d80ba9a8bc53def3c0687d18097e080dd048260f",
-  "d21x_boot": {
-    "vendor/boot/d213-demo128-nand/d21x.pbp": "4e0445af81276112cafa839c2060a3758ed1c0c799b2eb8197cd80621364d3ea"
-  },
-  "d21x_notices": {
-    "vendor/artinchip/SDK-NOTICE.txt": "1e0b575ee48d0ef4cefe79ece660fef8b38286d94b5499433cb4da817566f8be",
-    "docs/RUNTIME_LICENSES.txt": "d47adef19188999c98f9c80201af156b8bfebeb448aae77d555eed8f41098725"
-  },
   "d213_rt": {
     "image.updater.ddr": "ca9091fba3a7f71f12c4066743214db406ba069bca475e9818cf8476bb07d207",
     "image.updater.spl": "1df4251b231b8af329776b6ff5a69003dfbe87c791f6891c8bd822f3602e8c77",
@@ -60,12 +52,24 @@
     "images": {
       "d213ecv-demo128-nand": {
         "name": "d213ecv-demo-v4-0-spinand.img",
-        "sha256": "abc876b2c5d44c2bbc8be67c7a2d50194a0c843e3b8a862c038e020ebd5a051a"
+        "sha256": "abc876b2c5d44c2bbc8be67c7a2d50194a0c843e3b8a862c038e020ebd5a051a",
+        "manifest_sha256": "800d456e4394fa5d704ab7af79372490665e2dacb09ece34a4508bfcaac177fd"
       },
       "d33x-demo-nand": {
         "name": "d33x-demo-nand.img",
-        "sha256": "727c2a344cc0bbdbf86c28335b9c2c2d564146e79c6084eb85db782be7c00584"
+        "sha256": "727c2a344cc0bbdbf86c28335b9c2c2d564146e79c6084eb85db782be7c00584",
+        "manifest_sha256": "787576c731e3318d8729d836c83d440c93e30d55cff81c505db8e71e849cafc3"
       }
+    }
+  },
+  "vendor": {
+    "pbp_commit": "c5807f9e7d18292f920dafaa018b8174635085c4",
+    "pbp": {
+      "d21x.pbp": "4e0445af81276112cafa839c2060a3758ed1c0c799b2eb8197cd80621364d3ea"
+    },
+    "notices": {
+      "SDK-NOTICE.txt": "1e0b575ee48d0ef4cefe79ece660fef8b38286d94b5499433cb4da817566f8be",
+      "RUNTIME_LICENSES.txt": "d47adef19188999c98f9c80201af156b8bfebeb448aae77d555eed8f41098725"
     }
   }
 }

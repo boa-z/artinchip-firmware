@@ -7,25 +7,29 @@ the `latest release <https://github.com/boa-z/artinchip-firmware/releases/latest
 All boards below require 128 MiB SPI NAND with 2 KiB pages and 128 KiB
 erase blocks. Back up the board before flashing.
 
+.. begin-downloads
+
 .. list-table::
    :header-rows: 1
 
    * - Board
-     - RAM
+     - Memory
      - RT-Thread
      - Linux
-   * - D213ECV-DEMO-V4-0
-     - 128 MiB DDR3
-     - `D21x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo-v4-0.img>`_
-     - `D213 Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo128-nand.img>`_
    * - D133CBS-QFN88-V1-2
-     - D133CCS with 16 MiB SiP PSRAM
+     - D133CCS · 16 MiB SiP PSRAM
      - `D13x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d133cbs-qfn88-v1-2.img>`_
      - —
+   * - D213ECV-DEMO-V4-0
+     - D213ECV · 128 MiB DDR3
+     - `D21x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo-v4-0.img>`_
+     - `D21x Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo128-nand.img>`_
    * - D33x Demo NAND
-     - 256 MiB DDR3
+     - D33x · 256 MiB DDR3
      - —
      - `D33x Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d33x-demo-nand.img>`_
+
+.. end-downloads
 
 * **D213** uses different partition layouts for Linux and RT-Thread. Flash
   the full image when switching systems. RT-Thread writes tinySPL, boot
@@ -73,13 +77,12 @@ use the RV32IMAFDC/ILP32D BSP at ``f5b9fe3eaa``. Set
 ``TARGET=d133cbs-qfn88-v1-2`` and repeat the steps including the BSP
 assignment. D133 remains the default when TARGET is unset.
 
-The first build downloads four data files and checks their SHA-256
+The first build downloads four SDK files for D133 or three for D213 and checks their SHA-256
 digests against ``artinchip_firmware/inputs.lock.json``. Subsequent builds
 reuse the cache. For offline builds set ``SDK`` to the locked
 `Luban-Lite tree <https://github.com/boa-z/luban-lite/tree/90a740fe9c1b663ea52ec3f7e1af35acde200aea>`_.
-D213 also needs ``BOOT`` pointing to the
-`archived D213 resource tree <https://github.com/boa-z/d213-rtthread-firmware/tree/d80ba9a8bc53def3c0687d18097e080dd048260f>`_.
-Only the unchanged D21x pre-boot program (PBP) comes from that tree.
+The package includes the unchanged D21x pre-boot program (PBP) and
+verifies its digest before use. D213 no longer needs a separate BOOT tree.
 The application, drivers and kernel all come from the native RT-Thread BSP.
 The packager does not execute SDK scripts.
 
@@ -99,6 +102,23 @@ a JSON manifest, the OS FIT and ``SHA256SUMS``. Set ``OUT`` to change it.
 The FIT timestamp uses SOURCE_DATE_EPOCH (default 1767225600).
 RT-Thread itself can embed a new compilation time in the BIN.
 
+Board registry
+--------------
+
+Run ``aicfw targets`` or filter with ``--os rtthread`` or ``--os linux``.
+Each ``artinchip_firmware/boards/<family>/<board>/board.json`` describes
+one physical board. Its ``rtthread.json`` and ``linux.json`` files each
+declare a distinct firmware target. The D213 board uses the legacy
+``d211`` Linux container identifier but belongs to the D21x build family.
+
+To add a target, declare its ordered partitions, component inputs, boot
+settings and flashing warning alongside the hardware definition. Preserve
+the order of partitions and Linux updaters when editing JSON. Pin the
+source revision and inputs in ``inputs.lock.json``. Run
+``python3 -m artinchip_firmware.release readme`` to refresh the table,
+then ``make check``. Inspect the resulting jobs with
+``python3 -m artinchip_firmware.release matrix all``.
+
 Build and release checks
 ------------------------
 
@@ -115,18 +135,23 @@ DDR. Physical USB flashing and DDR training need board tests.
 The `Linux build matrix <https://github.com/boa-z/artinchip-linux/actions/workflows/ci.yml>`_
 builds the two Linux systems from source. This workflow downloads their
 locked release images, checks SHA-256, extracts and repacks the components
-and requires identical bytes. Update the producer commit, release tag and
-both image digests together in the input lock when promoting a Linux build.
+and requires identical bytes. Update the producer commit, release tag,
+image and upstream manifest digests together when promoting a Linux build.
 
 Successful pushes to main publish one versioned release after the whole
 matrix passes. The release job revalidates every bundle, uploads a draft,
 downloads and compares each asset, then promotes the draft to Latest if
 main still points to the tested commit. The combined SHA256SUMS covers
-the images, manifests, FITs, notices and release.json. The index records
-the packaging commit, source revisions, Linux release and per-board hashes.
+all assets. The ``release.json`` index records the packaging commit,
+source revisions, Linux release, hashes and per-target build checks.
+``boards.json`` lists hardware and partition maps with byte offsets and
+sizes. ``firmware.json`` links the latest images and hardware reports from
+``verification.json``. Reports apply only to a matching target and image
+digest. A stable selection requires an explicit flag on a passing hardware
+record. Without one, ``stable`` is null.
 
 Manual runs accept scope values ``all``, ``rtthread``, ``linux``, ``d13x``,
-``d21x`` and ``d33x``. Only ``all`` on main with publication enabled can
+``d21x``, ``d33x`` and individual target names. Only ``all`` on main with publication enabled can
 publish a manual release. Other manual builds retain their Actions artifacts
 for seven days. Pull requests only run checks.
 
@@ -182,7 +207,7 @@ To reproduce a full 1.0.0 image from an existing Linux build, run
    cmp existing.img "out/linux/$target.img"
 
 Use ``d33x-demo-nand`` for D33x. The exact component lists are in
-`profiles.py <artinchip_firmware/profiles.py>`_. Python producers can use
+`the board profiles <artinchip_firmware/boards>`_. Python producers can use
 ``PROFILES[target].encode(payloads)`` for the binary format or
 ``artinchip_firmware.bundle.publish(target, payloads, out)`` for the
 validated artifact set. Run ``make check`` for the offline host tests.
@@ -191,5 +216,5 @@ Licensing
 ---------
 
 The host code is MIT licensed. The build reads separately licensed
-ArtInChip inputs. No boot binaries, SDK, toolchain or operating system
-are distributed in this source tree. See `NOTICE <NOTICE>`_.
+ArtInChip inputs. The packaged D21x PBP retains its upstream license.
+See `NOTICE <NOTICE>`_ for its source and redistribution notices.

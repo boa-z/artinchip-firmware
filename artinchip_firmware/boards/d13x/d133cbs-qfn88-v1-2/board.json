@@ -1,0 +1,12 @@
+{
+  "name": "D133CBS-QFN88-V1-2",
+  "soc": "D133CCS",
+  "memory": "SiP PSRAM",
+  "ram_mib": 16,
+  "storage": {
+    "media": "spi-nand",
+    "size_mib": 128,
+    "page_kib": 2,
+    "block_kib": 128
+  }
+}

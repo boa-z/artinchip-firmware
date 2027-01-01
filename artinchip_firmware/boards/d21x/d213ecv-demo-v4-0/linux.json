@@ -1,0 +1,38 @@
+{
+  "target": "d213ecv-demo128-nand",
+  "platform": "d211",
+  "product": "demo128_nand",
+  "stock": "d213",
+  "partitions_kib": {
+    "spl": 1024,
+    "uboot": 1024,
+    "userid": 256,
+    "bbt": 256,
+    "env": 256,
+    "env_r": 256,
+    "falcon": 256,
+    "logo": 768,
+    "kernel": 12288,
+    "recovery": 16384,
+    "ubiroot": 65536,
+    "ubisystem": 32768
+  },
+  "updaters": {
+    "ddr": "0x103000",
+    "env": "0x41000000",
+    "uboot": "0x41100000",
+    "logo": "0x42400000",
+    "spl": "0x40000000"
+  },
+  "targets": [
+    "rootfs",
+    "kernel",
+    "spl",
+    "uboot",
+    "env",
+    "logo",
+    "falcon"
+  ],
+  "files": {},
+  "warning": "Uses the Falcon layout, preserves recovery and permits development root login."
+}

@@ -1,0 +1,12 @@
+{
+  "name": "D33x Demo NAND",
+  "soc": "D33x",
+  "memory": "DDR3",
+  "ram_mib": 256,
+  "storage": {
+    "media": "spi-nand",
+    "size_mib": 128,
+    "page_kib": 2,
+    "block_kib": 128
+  }
+}

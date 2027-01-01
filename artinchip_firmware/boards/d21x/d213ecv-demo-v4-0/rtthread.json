@@ -1,0 +1,36 @@
+{
+  "target": "d213ecv-demo-v4-0",
+  "platform": "d21x",
+  "product": "demo128_nand",
+  "stock": "d213_rt",
+  "partitions_kib": {
+    "spl": 1024,
+    "env": 256,
+    "env_r": 256,
+    "os": 4096,
+    "os_r": 4096,
+    "rodata": 12288,
+    "rodata_r": 12288,
+    "data": 40960,
+    "data_r": 40960,
+    "refresh": 1024,
+    "unused": 13824
+  },
+  "fit_asset": "d21x_os.itb",
+  "sdk": "d21x_sdk",
+  "boot": {
+    "memory": "ddr",
+    "init_addr": "0x103000",
+    "spl_addr": "0x41000000",
+    "loader_base": "0x47b80000",
+    "elf_bits": 64,
+    "app_mib": 120
+  },
+  "reference": {
+    "epoch": 1798737280,
+    "sha256": "428008b5dd219005bc539aaf975e3406315e9e8aa7cddd835cbd22c437abac42"
+  },
+  "warning": "RT-Thread and Linux have different partition maps. Switch systems with a full image.",
+  "pbp": "d21x.pbp",
+  "qemu_test": "boot_d213.py"
+}

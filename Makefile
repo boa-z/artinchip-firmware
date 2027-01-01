@@ -3,7 +3,7 @@ PYTHON ?= python3
 TARGET ?= d133cbs-qfn88-v1-2
 OUT ?= artifacts/$(TARGET)
 JOBS ?= 4
-RT_TARGETS := d133cbs-qfn88-v1-2 d213ecv-demo-v4-0
+RT_TARGETS := $(shell $(PYTHON) -m artinchip_firmware targets --os rtthread)
 .PHONY: check build image verify
 
 check:
@@ -18,7 +18,7 @@ build:
 image:
 ifneq ($(filter $(RT_TARGETS),$(TARGET)),)
 	@test -n "$(BSP)" || { echo "Set BSP to the compiled RT-Thread BSP directory"; exit 2; }
-	$(PYTHON) -m artinchip_firmware rtthread "$(TARGET)" --bsp "$(BSP)" $(if $(SDK),--sdk "$(SDK)") $(if $(BOOT),--boot "$(BOOT)") --out "$(OUT)"
+	$(PYTHON) -m artinchip_firmware rtthread "$(TARGET)" --bsp "$(BSP)" $(if $(SDK),--sdk "$(SDK)") --out "$(OUT)"
 else
 	@test -n "$(COMPONENTS)" || { echo "Set COMPONENTS to the Linux component directory"; exit 2; }
 	$(PYTHON) -m artinchip_firmware assemble "$(TARGET)" --components "$(COMPONENTS)" --out "$(OUT)"

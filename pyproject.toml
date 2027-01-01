@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "artinchip-firmware"
-version = "0.1.0"
+version = "0.2.0"
 description = "ArtInChip SPI NAND firmware packaging and verification"
 requires-python = ">=3.11"
 license = "MIT"
@@ -16,4 +16,4 @@ aicfw = "artinchip_firmware.__main__:main"
 packages = ["artinchip_firmware"]
 
 [tool.setuptools.package-data]
-artinchip_firmware = ["*.json"]
+artinchip_firmware = ["*.json", "boards/*/*/*.json", "vendor/*.pbp", "vendor/*.txt"]

@@ -1,0 +1,12 @@
+{
+  "name": "D213ECV-DEMO-V4-0",
+  "soc": "D213ECV",
+  "memory": "DDR3",
+  "ram_mib": 128,
+  "storage": {
+    "media": "spi-nand",
+    "size_mib": 128,
+    "page_kib": 2,
+    "block_kib": 128
+  }
+}

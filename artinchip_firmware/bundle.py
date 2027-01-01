@@ -9,28 +9,31 @@ import zlib
 
 from . import rtthread
 from .formats import require, sha256
-from .profiles import D133, LOCK, PROFILES, RTTHREAD
+from .profiles import BOARDS, LOCK, PROFILES, RTTHREAD, TARGETS
 
 
 def validate(target, image, binary=None):
     version, parts = PROFILES[target].verify(image)
     records = [dict(p.record(), ram=hex(p.ram), attributes=p.attributes.decode('ascii')) for p in parts]
-    report = dict(target=target, version=version, media='spi-nand', bytes=len(image),
+    config = TARGETS[target]
+    board = BOARDS[config['board']]
+    report = dict(target=target, version=version, media=PROFILES[target].media, bytes=len(image),
                   sha256=hashlib.sha256(image).hexdigest(), components=records,
                   hardware_flash='not_verified')
     if target in RTTHREAD:
         require(version == '1.0.0', 'RT-Thread FIT and container versions disagree')
         payload = next(p.payload for p in parts if p.name == 'image.target.os')
-        if target == D133:
-            report.update(soc='D133CCS', psram_mib=16, luban_lite=LOCK['luban_lite_commit'],
-                          sdk_inputs=LOCK['sdk'])
-        else:
+        report.update(soc=board['soc'], luban_lite=LOCK['luban_lite_commit'],
+                      sdk_inputs=LOCK[config['sdk']])
+        memory = 'ddr3_mib' if config['boot']['memory'] == 'ddr' else 'psram_mib'
+        report[memory] = board['ram_mib']
+        if 'pbp' in config:
             spl = next(p.payload for p in parts if p.name == 'image.target.spl')
-            report.update(soc='D213ECV', ddr3_mib=128, luban_lite=LOCK['luban_lite_commit'],
-                          sdk_inputs=LOCK['d21x_sdk'],
-                          boot_revision=LOCK['d21x_boot_commit'], boot_inputs=LOCK['d21x_boot'],
+            pbp = config['pbp']
+            report.update(boot_revision=LOCK['vendor']['pbp_commit'],
+                          boot_inputs={pbp: LOCK['vendor']['pbp'][pbp]},
                           spl_table_entries=rtthread.spl_pages(len(spl)))
-        report['fit'] = rtthread.verify_fit(payload, binary)
+        report['fit'] = rtthread.verify_fit(payload, binary, target)
     else:
         require(binary is None, 'BSP comparison is only available for RT-Thread')
         report['linux_profile_revision'] = LOCK['linux_commit']
@@ -43,7 +46,7 @@ def validate(target, image, binary=None):
 def artifacts(target, data, report, parts):
     result = {target + '.img': data, target + '.json': (json.dumps(report, indent=2) + '\n').encode()}
     if target in RTTHREAD:
-        result[PROFILES[target].platform + '_os.itb'] = next(p.payload for p in parts if p.name == 'image.target.os')
+        result[TARGETS[target]['fit_asset']] = next(p.payload for p in parts if p.name == 'image.target.os')
     sums = ''.join(f'{hashlib.sha256(raw).hexdigest()}  {name}\n' for name, raw in result.items())
     result['SHA256SUMS'] = sums.encode()
     return result

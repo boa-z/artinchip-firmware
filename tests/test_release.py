@@ -3,11 +3,25 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from artinchip_firmware import catalog
 from artinchip_firmware.profiles import D133, D213, D213_RT, D33X, PROFILES
 from artinchip_firmware.release import matrix, stage
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_download_table(self):
+        self.assertEqual(catalog.readme(), Path('README.rst').read_text(),
+                         'Refresh the table with python3 -m artinchip_firmware.release readme')
+
+    def test_target_scope_and_board_identity(self):
+        for target in PROFILES:
+            job, = matrix(target)
+            self.assertEqual(job['target'], target)
+        linux, = matrix(D213)
+        self.assertEqual(linux['board'], D213_RT)
+        self.assertEqual(linux['soc'], 'd21x')
+        self.assertEqual(PROFILES[D213].platform, 'd211')
+
     def test_build_scopes(self):
         for scope, targets in {
             'all': list(PROFILES),

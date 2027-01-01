@@ -1,0 +1,46 @@
+{
+  "target": "d33x-demo-nand",
+  "platform": "d33x",
+  "product": "demo_nand",
+  "stock": "d33x",
+  "partitions_kib": {
+    "spl": 512,
+    "uboot": 1536,
+    "userid": 256,
+    "bbt": 256,
+    "env": 256,
+    "env_r": 256,
+    "falcon": 256,
+    "logo": 768,
+    "kernel": 32768,
+    "recovery": 16384,
+    "ubiroot": 65536,
+    "ubisystem": 12288
+  },
+  "updaters": {
+    "ddr": "0x30044000",
+    "env": "0x41000000",
+    "uboot": "0x41800000",
+    "logo": "0x42400000",
+    "spl": "0x40060000"
+  },
+  "targets": [
+    "spl",
+    "uboot",
+    "env",
+    "logo",
+    "kernel",
+    "recovery",
+    "rootfs"
+  ],
+  "files": {
+    "ddr": "usbupg-ddr-init.aic",
+    "env": "env.bin",
+    "uboot": "u-boot.itb",
+    "logo": "logo.itb",
+    "spl": "u-boot-spl-dtb.aic",
+    "kernel": "kernel.itb",
+    "recovery": "recovery.itb"
+  },
+  "warning": "Overwrites recovery."
+}

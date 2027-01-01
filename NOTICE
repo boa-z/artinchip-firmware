@@ -8,9 +8,17 @@ The standalone implementation adds Luban-Lite extended META fields and a
 D133CCS profile. The two Linux stock hash lists come from ind.lock.json
 and stock.lock.json in their respective board directories.
 
-D133 board data and the reference image format come from ArtInChip Luban-Lite.
+D133 and D213 board data and the reference image format come from ArtInChip Luban-Lite.
 https://github.com/boa-z/luban-lite/tree/90a740fe9c1b663ea52ec3f7e1af35acde200aea
 The exact paths and digests of build inputs are in artinchip_firmware/inputs.lock.json.
 The SDK, its bootloader and PBP, RT-Thread, the toolchain and any Linux
 components retain their respective licenses. The MIT license for this
 package does not cover those external components or generated images.
+
+artinchip_firmware/vendor/d21x.pbp is the unmodified ArtInChip D21x
+pre-boot program. Copyright (C) ArtInChip Technology Co., Ltd.
+https://github.com/jiachenin/luban-lite-jc/blob/c5807f9e7d18292f920dafaa018b8174635085c4/bsp/artinchip/sys/d21x/d21x.pbp
+The packaging integration and RT-Thread application are maintained separately.
+The accompanying SDK-NOTICE.txt and RUNTIME_LICENSES.txt are reproduced
+unchanged. The deps.lock.json referenced by those files is available at
+https://github.com/boa-z/d213-rtthread-firmware/blob/d80ba9a8bc53def3c0687d18097e080dd048260f/deps.lock.json

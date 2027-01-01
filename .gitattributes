@@ -1,0 +1,2 @@
+# Keep pinned upstream bytes, including original line endings and whitespace.
+artinchip_firmware/vendor/* -text -whitespace

@@ -57,14 +57,14 @@ class TestD213RT(unittest.TestCase):
                 self.assertIn(hashlib.sha256(data).hexdigest(), (out / 'SHA256SUMS').read_text())
 
     def test_boot_pin(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            path = root / next(iter(LOCK['d21x_boot']))
-            path.parent.mkdir(parents=True)
-            path.write_bytes(b'unknown PBP')
-            with self.assertRaisesRegex(ValueError, 'SDK input mismatch'):
-                rtthread.pinned_files('d213-rtthread-firmware', LOCK['d21x_boot_commit'],
-                                      LOCK['d21x_boot'], root)
+        data = rtthread.vendor_file('pbp', 'd21x.pbp')
+        self.assertEqual(len(data), 30000)
+        with patch.object(Path, 'read_bytes', return_value=b'unknown PBP'):
+            with self.assertRaisesRegex(ValueError, 'Vendor input mismatch'):
+                rtthread.vendor_file('pbp', 'd21x.pbp')
+        with patch.object(rtthread, 'pinned_files', return_value={}) as sdk:
+            self.assertEqual(rtthread.resources(target=D213_RT), {'d21x.pbp': data})
+            sdk.assert_called_once_with('luban-lite', LOCK['luban_lite_commit'], LOCK['d21x_sdk'], None)
 
     @patch('subprocess.check_output')
     def test_elf64(self, nm):

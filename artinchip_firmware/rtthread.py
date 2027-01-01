@@ -11,14 +11,15 @@ import tempfile
 import zlib
 
 from .formats import check_aic, fdtget, inspect_fit, require, sha256
-from .profiles import D133, D213_RT, LOCK, PROFILES
+from .profiles import D133, D213_RT, LOCK, PROFILES, TARGETS
+from .registry import ROOT
 
 BASE = 0x40000000
 PAGE = 2048
 OS_LIMIT = PROFILES[D133].layout['os']['size']
 # demo88-nand tinySPL is linked within the lower 8 MiB even on the 16 MiB part.
-SPL_BASE = 0x40400000
-D213_SPL_BASE = 0x47b80000
+SPL_BASE = int(TARGETS[D133]['boot']['loader_base'], 0)
+D213_SPL_BASE = int(TARGETS[D213_RT]['boot']['loader_base'], 0)
 
 
 def pinned_files(repo, revision, inputs, root=None):
@@ -40,13 +41,19 @@ def pinned_files(repo, revision, inputs, root=None):
     return result
 
 
-def resources(sdk=None, target=D133, boot=None):
-    require(target == D213_RT or boot is None, 'Only D213 uses separate boot resources')
-    inputs = LOCK['sdk' if target == D133 else 'd21x_sdk']
-    result = pinned_files('luban-lite', LOCK['luban_lite_commit'], inputs, sdk)
-    if target == D213_RT:
-        result.update(pinned_files('d213-rtthread-firmware', LOCK['d21x_boot_commit'],
-                                   LOCK['d21x_boot'], boot))
+def vendor_file(group, name):
+    digest = LOCK['vendor'][group][name]
+    data = (ROOT / 'vendor' / name).read_bytes()
+    require(hashlib.sha256(data).hexdigest() == digest, f'Vendor input mismatch: {name}')
+    return data
+
+
+def resources(sdk=None, target=D133):
+    config = TARGETS[target]
+    result = pinned_files('luban-lite', LOCK['luban_lite_commit'], LOCK[config['sdk']], sdk)
+    if 'pbp' in config:
+        name = config['pbp']
+        result[name] = vendor_file('pbp', name)
     return result
 
 
@@ -72,10 +79,11 @@ def private_data(raw, target=D133):
     def words(values):
         return b''.join(struct.pack('<I', int(value, 0)) for value in values)
 
-    memory = cfg['dram' if target == D213_RT else 'psram']
+    ddr = TARGETS[target]['boot']['memory'] == 'ddr'
+    memory = cfg['dram' if ddr else 'psram']
     params = struct.pack('<I', len(memory))
     for entry in memory.values():
-        if target == D213_RT:
+        if ddr:
             row = words(entry.values())
             require(len(row) == 33 * 4, 'Invalid DDR configuration')
         else:
@@ -86,11 +94,11 @@ def private_data(raw, target=D133):
     system = cfg['system']
     jtag = system['jtag']
     parts = f'mtd={mtd(target)};nftl=data:-(data);data_r:-(data);'.encode()
-    result = (section(1 if target == D213_RT else 6, params) + section(4, words(system['upgmode'].values())) +
+    result = (section(1 if ddr else 6, params) + section(4, words(system['upgmode'].values())) +
               section(2, words(system['uart']['main'].values())) +
               section(3, words([jtag['jtag_only'], *jtag['main'].values()])) +
               section(5, parts + bytes(4 - len(parts) % 4)) + section(0xffff, b''))
-    require(len(result) == (552 if target == D213_RT else PAGE), 'Unexpected private resource size')
+    require(len(result) == (552 if ddr else PAGE), 'Unexpected private resource size')
     return result
 
 
@@ -139,10 +147,10 @@ def spl_pages(size):
 
 
 def boot_files(inputs, target=D133):
-    if target == D213_RT:
-        config, init_name, load = 'ddr_init.json', 'image.updater.ddr', D213_SPL_BASE
-    else:
-        config, init_name, load = 'pbp_cfg.json', 'image.updater.psram', SPL_BASE
+    boot = TARGETS[target]['boot']
+    config = 'ddr_init.json' if boot['memory'] == 'ddr' else 'pbp_cfg.json'
+    init_name = 'image.updater.' + boot['memory']
+    load = int(boot['loader_base'], 0)
     private = private_data(inputs[config], target)
     pbp = inputs[PROFILES[target].platform + '.pbp']
     init = boot_block(private, pbp=pbp)
@@ -159,9 +167,10 @@ def read_bsp(directory, target=D133):
     elf = directory / 'rtthread.elf'
     raw = elf.read_bytes()
     binary = (directory / 'rtthread.bin').read_bytes()
-    rv64 = target == D213_RT
-    bits = 64 if rv64 else 32
-    limit = (120 if rv64 else 16) << 20
+    boot = TARGETS[target]['boot']
+    bits = boot['elf_bits']
+    rv64 = bits == 64
+    limit = boot['app_mib'] << 20
     header = struct.Struct('<HHIQQQIHHH' if rv64 else '<HHIIIIIHHH')
     segment = struct.Struct('<II6Q' if rv64 else '<8I')
     require(len(raw) >= (64 if rv64 else 52) and raw[:6] == b'\x7fELF' + bytes([bits // 32, 1]),
@@ -187,7 +196,7 @@ def read_bsp(directory, target=D133):
     end = 0
     image = bytearray()
     for pos, offset, size, memory, _ in loads:
-        require(pos >= end and pos + size <= OS_LIMIT - PAGE, 'Overlapping or oversized load segment')
+        require(pos >= end and pos + size <= PROFILES[target].layout['os']['size'] - PAGE, 'Overlapping or oversized load segment')
         image.extend(bytes(pos - len(image)))
         image.extend(raw[offset:offset + size])
         end = pos + memory
@@ -204,9 +213,9 @@ def read_bsp(directory, target=D133):
     return binary
 
 
-def fit(binary, epoch):
+def fit(binary, epoch, target=D133):
     """Emit the SDK external-data FIT layout, including both offset and position."""
-    require(0 < len(binary) <= OS_LIMIT - PAGE, 'FIT exceeds 4 MiB OS partition')
+    require(0 < len(binary) <= PROFILES[target].layout['os']['size'] - PAGE, 'FIT exceeds OS partition')
     require(0 <= epoch <= 0xffffffff, 'Invalid SOURCE_DATE_EPOCH')
     md5 = hashlib.md5(binary, usedforsecurity=False).digest().hex(' ')
     source = f'''/dts-v1/;
@@ -241,8 +250,8 @@ def fit(binary, epoch):
     return header.ljust(PAGE, b'\0') + binary + bytes(-len(binary) % PAGE)
 
 
-def verify_fit(data, expected=None):
-    require(PAGE < len(data) <= OS_LIMIT, 'Bad RT-Thread FIT size')
+def verify_fit(data, expected=None, target=D133):
+    require(PAGE < len(data) <= PROFILES[target].layout['os']['size'], 'Bad RT-Thread FIT size')
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'os.itb'
         path.write_bytes(data)
@@ -250,7 +259,7 @@ def verify_fit(data, expected=None):
         size = int(fdtget(path, '/images/seg0', 'data-size', 'u'))
         binary = data[PAGE:PAGE + size]
         require(expected is None or binary == expected, 'Wrong RT-Thread payload')
-        require(data == fit(binary, epoch), 'Invalid RT-Thread FIT header, data or padding')
+        require(data == fit(binary, epoch, target), 'Invalid RT-Thread FIT header, data or padding')
         report = inspect_fit(path, require_hashes=True)
         require(report['images'][0]['sha256'] == hashlib.sha256(binary).hexdigest(),
                 'FIT extraction mismatch')

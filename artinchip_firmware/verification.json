@@ -1,0 +1,23 @@
+[
+  {
+    "target": "d133cbs-qfn88-v1-2",
+    "tag": "d133-build-3-1",
+    "sha256": "39f17081e6380565aa2bd9494969a28232a622796c0396c4a3aa0c049a5d2c1b",
+    "hardware_boot": "passed",
+    "evidence": "https://github.com/boa-z/artinchip-firmware/blob/ba6f41d84186b88e10eb8136fea360f8ea632646/README.rst#L35-L38"
+  },
+  {
+    "target": "d133cbs-qfn88-v1-2",
+    "tag": "firmware-build-4-1",
+    "sha256": "2ea87a716213e0489145e9c2f583b3cc115f74dffd83b342843b0abf3c168fa2",
+    "hardware_boot": "operator_reported",
+    "evidence": "https://github.com/boa-z/artinchip-rtthread-tests/blob/f5cd37c202c42e585d727d76b1b7063f84f9877d/README.md#board-tested-release-images"
+  },
+  {
+    "target": "d213ecv-demo-v4-0",
+    "tag": "firmware-build-4-1",
+    "sha256": "f7f1a1611999b8b40fc6a5cef57a004cc4e6472a3eae4920daa88de0ce1252cb",
+    "hardware_boot": "operator_reported",
+    "evidence": "https://github.com/boa-z/artinchip-rtthread-tests/blob/f5cd37c202c42e585d727d76b1b7063f84f9877d/README.md#board-tested-release-images"
+  }
+]

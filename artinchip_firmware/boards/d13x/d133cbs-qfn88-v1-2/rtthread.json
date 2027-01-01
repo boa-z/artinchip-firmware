@@ -1,0 +1,34 @@
+{
+  "target": "d133cbs-qfn88-v1-2",
+  "platform": "d13x",
+  "product": "demo88-nand",
+  "stock": "d133",
+  "partitions_kib": {
+    "spl": 1024,
+    "env": 256,
+    "env_r": 256,
+    "os": 4096,
+    "os_r": 4096,
+    "rodata": 14336,
+    "rodata_r": 14336,
+    "data": 40960,
+    "data_r": 40960,
+    "refresh": 1024,
+    "unused": 9728
+  },
+  "fit_asset": "d13x_os.itb",
+  "sdk": "sdk",
+  "boot": {
+    "memory": "psram",
+    "init_addr": "0x30044000",
+    "spl_addr": "0x40100000",
+    "loader_base": "0x40400000",
+    "elf_bits": 32,
+    "app_mib": 16
+  },
+  "reference": {
+    "epoch": 1798736113,
+    "sha256": "266551c1c331913c095c5956249023243d201b76b6f157294b65bb4dbc6e0716"
+  },
+  "warning": "Requires D133CCS with 16 MiB PSRAM despite the D133CBS board marking."
+}
