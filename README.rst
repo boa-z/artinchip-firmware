@@ -58,8 +58,8 @@ Use SCons, kconfiglib and a bare-metal RISC-V GCC with Newlib. Set
 ``RTT_EXEC_PATH`` to the toolchain bin directory. The prefix defaults to
 ``riscv64-unknown-elf-`` and can be set with ``RTT_CC_PREFIX``.
 
-For `D213ECV <https://github.com/boa-z/rt-thread/tree/092583c22c72ec07111883bd013c28d8e60d572f/bsp/artinchip/d213ecv-demo-v4-0>`_
-use the native RV64GC/LP64D BSP in boa-z/rt-thread at ``092583c22c``.
+For `D213ECV <https://github.com/boa-z/rt-thread/tree/89982b3028817970dd295882996895ca71377452/bsp/artinchip/d213ecv-demo-v4-0>`_
+use the native RV64GC/LP64D BSP in boa-z/rt-thread at ``89982b3028``.
 Build from this project with a sibling RT-Thread checkout.
 
 .. code-block:: sh
@@ -68,8 +68,8 @@ Build from this project with a sibling RT-Thread checkout.
    export BSP="$PWD/../rt-thread/bsp/artinchip/$TARGET"
    make build
 
-For `D133CCS <https://github.com/boa-z/rt-thread/tree/092583c22c72ec07111883bd013c28d8e60d572f/bsp/artinchip/d133cbs-qfn88-v1-2>`_
-use the RV32IMAFDC/ILP32D BSP at ``092583c22c``. Set
+For `D133CCS <https://github.com/boa-z/rt-thread/tree/89982b3028817970dd295882996895ca71377452/bsp/artinchip/d133cbs-qfn88-v1-2>`_
+use the RV32IMAFDC/ILP32D BSP at ``89982b3028``. Set
 ``TARGET=d133cbs-qfn88-v1-2`` and repeat the steps including the BSP
 assignment. D133 remains the default when TARGET is unset.
 
