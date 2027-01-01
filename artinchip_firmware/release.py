@@ -8,26 +8,31 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from . import catalog, nand_boot, rtthread
+from . import catalog
 from .bundle import artifacts, check_plan, validate
 from .formats import require, sha256
 from .profiles import PROFILES
-from .registry import LINUX, LOCK, RTTHREAD, TARGETS, read_json
+from .registry import ACTIVE_SYSTEMS, LINUX, LOCKS, RTTHREAD, TARGETS, read_json
 
 
 def matrix(scope):
-    revisions = LOCK['rtthread_commits']
-    require(set(revisions) == set(RTTHREAD), 'Incomplete RT-Thread revision lock')
-    require(set(LOCK['linux_release']['images']) == set(LINUX), 'Incomplete Linux image lock')
     jobs = []
     for target, config in TARGETS.items():
         system, family = config['os'], config['family']
-        if scope in ('all', system, family, target):
-            job = dict(target=target, os=system, board=config['board'], soc=family,
-                       qemu='qemu' in config, revision=revisions.get(target, LOCK['linux_commit']))
-            if job['qemu']:
-                job.update(arch=f"riscv{config['boot']['elf_bits']}", machine=config['qemu']['machine'])
-            jobs.append(job)
+        if scope not in ('all', system, family, target):
+            continue
+        lock = LOCKS[system]
+        if system == 'rtthread':
+            require(set(lock['rtthread_commits']) == set(RTTHREAD), 'Incomplete RT-Thread revision lock')
+            revision = lock['rtthread_commits'][target]
+        else:
+            require(set(lock['linux_release']['images']) == set(LINUX), 'Incomplete Linux image lock')
+            revision = lock['linux_commit']
+        job = dict(target=target, os=system, board=config['board'], soc=family,
+                   qemu='qemu' in config, revision=revision)
+        if job['qemu']:
+            job.update(arch=f"riscv{config['boot']['elf_bits']}", machine=config['qemu']['machine'])
+        jobs.append(job)
     require(jobs, f'Unknown build scope: {scope}')
     return jobs
 
@@ -35,16 +40,19 @@ def matrix(scope):
 def upstream(target, folder, digest):
     name = target + '.upstream.json'
     raw = (folder / name).read_bytes()
-    pin = LOCK['linux_release']['images'][target]
+    lock = LOCKS['linux']
+    pin = lock['linux_release']['images'][target]
     require(hashlib.sha256(raw).hexdigest() == pin['manifest_sha256'], 'Linux manifest digest mismatch')
     source = json.loads(raw)
     require(source['target'] == target and source['sha256'] == digest == pin['sha256']
-            and source.get('project', LOCK['linux_commit']) == LOCK['linux_commit'],
+            and source.get('project', lock['linux_commit']) == lock['linux_commit'],
             'Linux provenance mismatch')
     return name, raw
 
 
 def reference(target, sdk=None):
+    from . import rtthread
+
     ref = TARGETS[target]['reference']
     files = rtthread.boot_files(rtthread.resources(sdk, target), target)
     files['image.target.os'] = rtthread.fit(b'firmware' * 512, ref['epoch'], target)
@@ -62,13 +70,17 @@ def check_build(target, folder, bsp=None, qemu=None, sdk=None):
     checks_path = folder / 'checks.json'
     checks_path.unlink(missing_ok=True)
     image = folder / (target + '.img')
-    binary = rtthread.read_bsp(bsp, target) if target in RTTHREAD and bsp else None
+    binary = None
+    if target in RTTHREAD:
+        from . import nand_boot, rtthread
+
+        require(bsp, 'Release check requires a compiled BSP')
+        binary = rtthread.read_bsp(bsp, target)
     report, parts = validate(target, image.read_bytes(), binary)
     selected = check_plan(image, parts)
     checks = dict(target=target, sha256=report['sha256'], revision=job['revision'],
                   format='passed', flash_plan='passed', selected=selected)
     if target in RTTHREAD:
-        require(binary is not None, 'Release check requires a compiled BSP')
         revision = subprocess.check_output(['git', '-C', bsp, 'rev-parse', 'HEAD'], text=True).strip()
         require(revision == job['revision'], 'Unexpected BSP revision')
         reference(target, sdk)
@@ -100,14 +112,17 @@ def read_checks(job, folder, report):
                 if 'required' in part['attributes'].split(';') or part['name'] in selected]
     require(selected == expected, 'Inconsistent flash plan selection')
     if job['qemu']:
+        from . import nand_boot
+
         nand_boot.verify_boot(job['target'], checks.get('emulator', {}))
     if job['os'] == 'rtthread':
         require(checks.get('bin_sha256') == report['fit']['images'][0]['sha256'], 'Wrong BSP digest')
     return checks
 
 
-def stage(root, out, tag, commit):
-    jobs = matrix('all')
+def stage(root, out, tag, commit, system):
+    require(system in ACTIVE_SYSTEMS, 'Select one OS for a release')
+    jobs = matrix(system)
     require({p.name for p in root.iterdir()} == {job['target'] for job in jobs},
             'Expected one artifact directory per release target')
     if out.exists():
@@ -143,10 +158,16 @@ def _stage_assets(root, out, tag, commit, jobs):
                     stream.write(raw)
         job.update(image=image, sha256=report['sha256'], size=report['bytes'], manifest=target + '.json')
 
-    for name in LOCK['vendor']['notices']:
-        (out / name).write_bytes(rtthread.vendor_file('notices', name))
-    index = dict(schema_version=1, tag=tag, commit=commit, linux_release=LOCK['linux_release']['tag'], builds=jobs)
-    write_json(out / 'boards.json', catalog.hardware())
+    system = jobs[0]['os']
+    index = dict(schema_version=1, os=system, tag=tag, commit=commit, builds=jobs)
+    if system == 'rtthread':
+        from . import rtthread
+
+        for name in LOCKS[system]['vendor']['notices']:
+            (out / name).write_bytes(rtthread.vendor_file('notices', name))
+    else:
+        index['linux_release'] = LOCKS[system]['linux_release']['tag']
+    write_json(out / 'boards.json', catalog.hardware(system))
     write_json(out / 'release.json', index)
     write_json(out / 'firmware.json', catalog.catalog(index))
     sums = ''.join(f'{sha256(path)}  {path.name}\n' for path in sorted(out.iterdir()))
@@ -168,6 +189,7 @@ def main():
     check.add_argument('--qemu', type=Path)
     check.add_argument('--sdk', type=Path)
     prepare = commands.add_parser('stage')
+    prepare.add_argument('--os', choices=ACTIVE_SYSTEMS, required=True)
     prepare.add_argument('out', type=Path)
     prepare.add_argument('tag')
     prepare.add_argument('commit')
@@ -182,7 +204,7 @@ def main():
     elif args.command == 'readme':
         Path('README.rst').write_text(catalog.readme())
     else:
-        stage(args.root, args.out, args.tag, args.commit)
+        stage(args.root, args.out, args.tag, args.commit, args.os)
 
 
 if __name__ == '__main__':

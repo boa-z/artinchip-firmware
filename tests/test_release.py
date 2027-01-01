@@ -58,8 +58,7 @@ class ReleaseTests(unittest.TestCase):
     def test_partial_matrix_cannot_be_released(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for job in matrix('rtthread'):
-                (root / job['target']).mkdir()
+            (root / D133).mkdir()
             with self.assertRaisesRegex(ValueError, 'one artifact directory'):
-                stage(root, root / 'release', 'test', 'local')
+                stage(root, root / 'release', 'test', 'local', 'rtthread')
             self.assertFalse((root / 'release').exists())

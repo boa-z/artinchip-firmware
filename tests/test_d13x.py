@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from artinchip_firmware import check_aic, d13x
-from artinchip_firmware.profiles import D133, LOCK
+from artinchip_firmware.rtthread import LOCK
+from artinchip_firmware.profiles import D133
 
 
 class TestD133(unittest.TestCase):

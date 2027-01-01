@@ -7,10 +7,9 @@ import subprocess
 import tempfile
 import zlib
 
-from . import rtthread
 from .formats import require, sha256
 from .profiles import PROFILES
-from .registry import BOARDS, LOCK, RTTHREAD, TARGETS
+from .registry import BOARDS, LOCKS, RTTHREAD, TARGETS
 
 
 def validate(target, image, binary=None):
@@ -18,27 +17,30 @@ def validate(target, image, binary=None):
     records = [dict(p.record(), ram=hex(p.ram), attributes=p.attributes.decode('ascii')) for p in parts]
     config = TARGETS[target]
     board = BOARDS[config['board']]
+    lock = LOCKS[config['os']]
     report = dict(target=target, version=version, media=PROFILES[target].media, bytes=len(image),
                   sha256=hashlib.sha256(image).hexdigest(), components=records,
                   hardware_flash='not_verified')
     if target in RTTHREAD:
+        from . import rtthread
+
         require(version == '1.0.0', 'RT-Thread FIT and container versions disagree')
         payload = next(p.payload for p in parts if p.name == 'image.target.os')
-        report.update(soc=board['soc'], luban_lite=LOCK['luban_lite_commit'],
-                      sdk_inputs=LOCK[config['sdk']])
+        report.update(soc=board['soc'], luban_lite=lock['luban_lite_commit'],
+                      sdk_inputs=lock[config['sdk']])
         memory = 'ddr3_mib' if config['boot']['memory'] == 'ddr' else 'psram_mib'
         report[memory] = board['ram_mib']
         if 'pbp' in config:
             spl = next(p.payload for p in parts if p.name == 'image.target.spl')
             pbp = config['pbp']
-            report.update(boot_revision=LOCK['vendor']['pbp_commit'],
-                          boot_inputs={pbp: LOCK['vendor']['pbp'][pbp]},
+            report.update(boot_revision=lock['vendor']['pbp_commit'],
+                          boot_inputs={pbp: lock['vendor']['pbp'][pbp]},
                           spl_table_entries=rtthread.spl_pages(len(spl)))
         report['fit'] = rtthread.verify_fit(payload, binary, target)
     else:
         require(binary is None, 'BSP comparison is only available for RT-Thread')
-        report['linux_profile_revision'] = LOCK['linux_commit']
-        release = LOCK['linux_release']
+        report['linux_profile_revision'] = lock['linux_commit']
+        release = lock['linux_release']
         if release['images'][target]['sha256'] == report['sha256']:
             report['linux_release'] = release['tag']
     return report, parts

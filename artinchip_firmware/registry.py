@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Discover hardware and OS profiles from the installed package."""
 import json
+import os
 from pathlib import Path
 import re
 
@@ -26,10 +27,15 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique)
 
 
-LOCK = read_json(ROOT / 'inputs.lock.json')
+# In an OS-specific build even the other OS's input files may be absent.
+ACTIVE_OS = os.environ.get('AICFW_OS')
+require(ACTIVE_OS is None or ACTIVE_OS in SYSTEMS, f'Unknown AICFW_OS: {ACTIVE_OS}')
+ACTIVE_SYSTEMS = (ACTIVE_OS,) if ACTIVE_OS else SYSTEMS
+LOCKS = {system: read_json(ROOT / f'{system}.lock.json') for system in ACTIVE_SYSTEMS}
 
 
 def check_rtthread(config, hardware):
+    lock = LOCKS['rtthread']
     target = config['target']
     boot = config['boot']
     require(boot['memory'] in ('psram', 'ddr') and boot['elf_bits'] in (32, 64)
@@ -37,10 +43,10 @@ def check_rtthread(config, hardware):
     config.setdefault('fit_asset', target + '.itb')
     require(re.fullmatch(r'[a-z0-9_-]+\.itb', config['fit_asset']), 'Invalid FIT name')
     require(hardware['storage']['page_kib'] == 2, 'RT-Thread requires 2 KiB pages')
-    require(config['sdk'] in LOCK and re.fullmatch('[0-9a-f]{64}', config['reference']['sha256']),
+    require(config['sdk'] in lock and re.fullmatch('[0-9a-f]{64}', config['reference']['sha256']),
             f'Invalid SDK or reference: {target}')
     if 'pbp' in config:
-        require(config['pbp'] in LOCK['vendor']['pbp'], f'Unpinned PBP: {target}')
+        require(config['pbp'] in lock['vendor']['pbp'], f'Unpinned PBP: {target}')
     if 'qemu' in config:
         test = config['qemu']
         storage = hardware['storage']
@@ -53,11 +59,12 @@ def check_rtthread(config, hardware):
                 f'Invalid QEMU settings: {target}')
 
 
-def load_registry(root):
+def load_registry(root, system_filter=None):
     boards, targets = {}, {}
     families = set()
     reserved = {'all', *SYSTEMS}
-    for directory in sorted({path.parent for path in root.glob('*/*/*.json')}):
+    pattern = f'*/*/{system_filter}.json' if system_filter else '*/*/*.json'
+    for directory in sorted({path.parent for path in root.glob(pattern)}):
         board, family = directory.name, directory.parent.name
         path = directory / 'board.json'
         require(path.is_file(), f'Missing hardware definition: {path}')
@@ -71,7 +78,8 @@ def load_registry(root):
                 and storage['block_kib'] > 0 and storage['block_kib'] % storage['page_kib'] == 0
                 and storage['size_mib'] > 0 and hardware['ram_mib'] > 0, f'Invalid hardware: {board}')
         boards[board] = hardware
-        profiles = sorted(set(directory.glob('*.json')) - {path})
+        profiles = ([directory / f'{system_filter}.json'] if system_filter
+                    else sorted(set(directory.glob('*.json')) - {path}))
         require(profiles, f'No OS profiles: {board}')
         for file in profiles:
             system = file.stem
@@ -95,6 +103,6 @@ def load_registry(root):
     return boards, targets
 
 
-BOARDS, TARGETS = load_registry(ROOT / 'boards')
+BOARDS, TARGETS = load_registry(ROOT / 'boards', ACTIVE_OS)
 RTTHREAD = tuple(t for t, c in TARGETS.items() if c['os'] == 'rtthread')
 LINUX = tuple(t for t, c in TARGETS.items() if c['os'] == 'linux')

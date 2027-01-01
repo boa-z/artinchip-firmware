@@ -2,8 +2,10 @@ ArtInChip firmware
 ==================
 
 Choose one complete **.img** for your board and operating system. Use it
-directly in AiBurn. Download the matching manifest and ``SHA256SUMS`` from
-the `latest release <https://github.com/boa-z/artinchip-firmware/releases/latest>`_.
+directly in AiBurn. The table links to pinned downloads. Browse newer
+`RT-Thread releases <https://github.com/boa-z/artinchip-firmware/releases?q=rtthread-build->`_
+or `Linux releases <https://github.com/boa-z/artinchip-firmware/releases?q=linux-build->`_.
+Use the manifest and ``SHA256SUMS`` from the same tag as the image.
 All boards below require 128 MiB SPI NAND with 2 KiB pages and 128 KiB
 erase blocks. Back up the board before flashing.
 
@@ -18,16 +20,16 @@ erase blocks. Back up the board before flashing.
      - Linux
    * - D133CBS-QFN88-V1-2
      - D133CCS · 16 MiB SiP PSRAM
-     - `D13x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d133cbs-qfn88-v1-2.img>`_
+     - `D13x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/download/firmware-build-4-1/d133cbs-qfn88-v1-2.img>`_
      - —
    * - D213ECV-DEMO-V4-0
      - D213ECV · 128 MiB DDR3
-     - `D21x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo-v4-0.img>`_
-     - `D21x Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d213ecv-demo128-nand.img>`_
+     - `D21x RT-Thread IMG <https://github.com/boa-z/artinchip-firmware/releases/download/firmware-build-4-1/d213ecv-demo-v4-0.img>`_
+     - `D21x Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/download/firmware-build-4-1/d213ecv-demo128-nand.img>`_
    * - D33x Demo NAND
      - D33x · 256 MiB DDR3
      - —
-     - `D33x Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/latest/download/d33x-demo-nand.img>`_
+     - `D33x Linux IMG <https://github.com/boa-z/artinchip-firmware/releases/download/firmware-build-4-1/d33x-demo-nand.img>`_
 
 .. end-downloads
 
@@ -78,7 +80,7 @@ use the RV32IMAFDC/ILP32D BSP at ``f5b9fe3eaa``. Set
 assignment. D133 remains the default when TARGET is unset.
 
 The first build downloads four SDK files for D133 or three for D213 and checks their SHA-256
-digests against ``artinchip_firmware/inputs.lock.json``. Subsequent builds
+digests against ``artinchip_firmware/rtthread.lock.json``. Subsequent builds
 reuse the cache. For offline builds set ``SDK`` to the locked
 `Luban-Lite tree <https://github.com/boa-z/luban-lite/tree/90a740fe9c1b663ea52ec3f7e1af35acde200aea>`_.
 The package includes the unchanged D21x pre-boot program (PBP) and
@@ -114,7 +116,8 @@ declare a distinct firmware target. The D213 board uses the legacy
 To add a target, declare its ordered partitions, component inputs, boot
 settings and flashing warning alongside the hardware definition. Preserve
 the order of partitions and Linux updaters when editing JSON. Pin the
-source revision and inputs in ``inputs.lock.json``. Run
+source revision and inputs in ``rtthread.lock.json`` or ``linux.lock.json``.
+Set the corresponding tag in ``downloads.json`` to promote a direct link. Run
 ``python3 -m artinchip_firmware.release readme`` to refresh the table,
 then ``make check``. Inspect the resulting jobs with
 ``python3 -m artinchip_firmware.release matrix all``.
@@ -140,28 +143,52 @@ locked release images, checks SHA-256, extracts and repacks the components
 and requires identical bytes. Update the producer commit, release tag,
 image and upstream manifest digests together when promoting a Linux build.
 
-Successful pushes to main publish one versioned release after the whole
-matrix passes. The release job revalidates every bundle, uploads a draft,
-downloads and compares each asset, then promotes the draft to Latest if
-main still points to the tested commit. The combined SHA256SUMS covers
-all assets. The ``release.json`` index records the packaging commit,
-source revisions, Linux release, hashes and per-target build checks.
-``boards.json`` lists hardware and partition maps with byte offsets and
-sizes. ``firmware.json`` links the latest images and hardware reports from
-``verification.json``. Reports apply only to a matching target and image
-digest. A stable selection requires an explicit flag on a passing hardware
-record. Without one, ``stable`` is null.
+Independent releases
+--------------------
 
-Manual runs accept scope values ``all``, ``rtthread``, ``linux``, ``d13x``,
-``d21x``, ``d33x`` and individual target names. Only ``all`` on main with publication enabled can
-publish a manual release. Other manual builds retain their Actions artifacts
-for seven days. Pull requests only run checks.
+Each OS has a separate input lock, hardware verification history, build
+matrix, artifact directory and release tag. Set ``AICFW_OS=linux`` or
+``AICFW_OS=rtthread`` to load only that system's profiles and lock.
+Leave it unset to work with both. D213 shares a hardware description
+across systems. Partition maps and boot checks belong to each target.
+
+On main, a change confined to one OS rebuilds and publishes that OS.
+Shared changes start both workflows independently. Each workflow requires
+the complete set of targets for its own OS. A failing Linux build does
+not block RT-Thread and vice versa. The cross-OS test job runs separately.
+Release tags use ``rtthread-build-<run>-<attempt>`` or
+``linux-build-<run>-<attempt>``. The repository-wide Latest link remains
+on the previous combined release.
+
+Each workflow stages and verifies a complete directory before publishing.
+The publish job downloads the draft, compares all bytes and checks that
+main still points at the tested commit. ``release.json`` records source
+revisions, image hashes and build checks. ``boards.json`` lists hardware
+and partition maps in bytes. ``firmware.json`` links the images and hardware
+reports from ``<os>.verification.json``. Reports apply only to a matching
+target and digest. Selecting a stable image requires an explicit flag on
+a passing hardware record. Without one, ``stable`` is null.
+
+Manual runs default to verification only. Scopes ``rtthread``, ``linux``
+and ``all`` stage each selected OS separately and can publish from main
+with ``publish=true``. Family and individual target scopes only build and
+check images. Actions retains artifacts for seven days. Pull requests
+only run checks.
 
 .. code-block:: sh
 
    gh workflow run ci.yml -f scope=rtthread -f publish=false
+   gh workflow run ci.yml -f scope=linux -f publish=false
    gh workflow run ci.yml -f scope=d21x -f publish=false
-   gh workflow run ci.yml --ref main -f scope=all -f publish=true
+   gh workflow run ci.yml --ref main -f scope=rtthread -f publish=true
+
+To stage one OS locally, put its checked bundles in separate target
+directories under a common root. Each needs the ``checks.json`` produced
+by ``release check-build``. Linux also needs the original upstream manifests.
+
+.. code-block:: sh
+
+   AICFW_OS=linux python3 -m artinchip_firmware.release stage out/linux-release linux-test "$(git rev-parse HEAD)" --os linux --root artifacts/linux
 
 Use the CLI in a downstream build
 ---------------------------------

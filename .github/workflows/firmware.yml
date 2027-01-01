@@ -1,0 +1,218 @@
+name: Verify one firmware OS
+on:
+  workflow_call:
+    inputs:
+      system:
+        type: string
+        required: true
+      scope:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        required: true
+permissions:
+  contents: read
+env:
+  AICFW_OS: ${{ inputs.system }}
+  QEMU_REV: 5e32fea553fc3238d47662a4ba4038d98aaa17d3
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'all' }}
+        run: python3 -m artinchip_firmware.release matrix "$SCOPE" >> "$GITHUB_OUTPUT"
+      - name: Check firmware formats and board profiles
+        run: |
+          if [[ $AICFW_OS == rtthread ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y device-tree-compiler u-boot-tools
+            python3 -m unittest discover -s tests -p 'test_d*.py' -v
+          else
+            python3 -m unittest discover -s tests -p test_bundle.py -v
+          fi
+          python3 -m unittest discover -s tests -p test_staging.py -v
+
+  build:
+    needs: plan
+    name: ${{ matrix.os }} · ${{ matrix.soc }} · ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      SOURCE_DATE_EPOCH: '1767225600'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install the pinned offline flash planner
+        run: |
+          curl -fsSL --retry 4 https://github.com/boa-z/artinchip-flash/releases/download/v0.2.2/artinchip-flash-cli-linux-x64.deb -o "$RUNNER_TEMP/flash.deb"
+          echo "913d45eeeac5ee8c869235298c6a9d1763e3b2a12e192e7322ed5fdfd962fb7b  $RUNNER_TEMP/flash.deb" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/flash.deb" "$RUNNER_TEMP/flash"
+          echo "$RUNNER_TEMP/flash/usr/bin" >> "$GITHUB_PATH"
+      - name: Install FIT tools
+        if: matrix.os == 'rtthread'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y device-tree-compiler u-boot-tools
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: matrix.os == 'rtthread'
+        with:
+          repository: boa-z/rt-thread
+          ref: ${{ matrix.revision }}
+          path: rt-thread
+          persist-credentials: false
+          sparse-checkout: |
+            bsp/artinchip
+            components
+            include
+            libcpu
+            src
+            tools
+      - name: Prepare RT-Thread GCC and SCons
+        if: matrix.os == 'rtthread'
+        run: |
+          toolchain=riscv64-unknown-elf-toolchain-10.2.0-2020.12.8-x86_64-linux-ubuntu14
+          curl -fLsS --retry 4 -o "$RUNNER_TEMP/gcc.tar.gz" \
+            "https://github.com/RT-Thread/toolchains-ci/releases/download/v1.4/$toolchain.tar.gz"
+          echo "bd857242b7c64b1a98c56b35bc801864ac4205d03f383c7010a90c5d0bb9549a  $RUNNER_TEMP/gcc.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gcc.tar.gz" -C "$RUNNER_TEMP"
+          echo "RTT_EXEC_PATH=$RUNNER_TEMP/$toolchain/bin" >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install scons==4.8.1 kconfiglib==14.1.0
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Build the native BSP and reproduce its AiBurn image
+        if: matrix.os == 'rtthread'
+        run: |
+          mkdir "$RUNNER_TEMP/packages"
+          export PKGS_DIR="$RUNNER_TEMP/packages" BSP="rt-thread/bsp/artinchip/$TARGET"
+          make build
+          make image OUT="$RUNNER_TEMP/rebuilt"
+          (cd "$RUNNER_TEMP/rebuilt" && sha256sum -c "$GITHUB_WORKSPACE/artifacts/$TARGET/SHA256SUMS")
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        if: matrix.qemu
+        id: emulator
+        with:
+          path: .cache/boot
+          key: nand-v2-ubuntu24-${{ runner.arch }}-${{ matrix.arch }}-${{ matrix.machine }}-${{ env.QEMU_REV }}
+      - name: Prepare the NAND boot emulator
+        if: matrix.qemu
+        env:
+          arch: ${{ matrix.arch }}
+          machine: ${{ matrix.machine }}
+        run: |
+          sudo apt-get install -y ninja-build libglib2.0-dev zlib1g-dev libfdt-dev
+          if [[ '${{ steps.emulator.outputs.cache-hit }}' != true ]]; then
+            git init -q .cache/qemu
+            git -C .cache/qemu fetch --depth=1 https://github.com/boa-z/qemu-artinchip.git "$QEMU_REV"
+            git -C .cache/qemu checkout --detach "$QEMU_REV"
+            mkdir -p .cache/emulator .cache/boot
+            if [[ $machine == artinchip-d13x-demo88-nand ]]; then
+              # Match the 16 MiB D133CCS installed on the target board.
+              board=.cache/qemu/hw/riscv/artinchip_d13x_boards.c
+              grep -Fxq '#define D13X_PSRAM_SIZE (8 * MiB)' "$board"
+              sed -i 's/^#define D13X_PSRAM_SIZE .*/#define D13X_PSRAM_SIZE (16 * MiB)/' "$board"
+              cp .cache/qemu/pc-bios/artinchip-d13x-nand-rom.bin .cache/boot/
+            fi
+            (cd .cache/emulator && ../qemu/configure --target-list="$arch-softmmu" --enable-fdt=system \
+              --disable-docs --disable-werror --disable-debug-info --without-default-features \
+              --enable-tcg && ninja -j4 "qemu-system-$arch")
+            cp ".cache/emulator/qemu-system-$arch" .cache/boot/
+          fi
+      - name: Reassemble the pinned artinchip-linux release and compare all bytes
+        if: matrix.os == 'linux'
+        run: |
+          lock=artinchip_firmware/linux.lock.json
+          tag=$(jq -r .linux_release.tag "$lock")
+          name=$(jq -er --arg board "$TARGET" '.linux_release.images[$board].name' "$lock")
+          digest=$(jq -er --arg board "$TARGET" '.linux_release.images[$board].sha256' "$lock")
+          url="https://github.com/boa-z/artinchip-linux/releases/download/$tag/$name"
+          curl -fsSL --retry 4 -o original.img "$url"
+          echo "$digest  original.img" | sha256sum -c -
+          python3 -m artinchip_firmware extract "$TARGET" original.img --out components
+          make image verify COMPONENTS=components
+          cmp original.img "artifacts/$TARGET/$TARGET.img"
+          curl -fsSL --retry 4 -o "artifacts/$TARGET/$TARGET.upstream.json" "${url%.img}.json"
+      - name: Verify flash plan, reference images, upstream manifests and configured boot tests
+        run: |
+          python3 -m artinchip_firmware.release check-build "$TARGET" "artifacts/$TARGET" \
+            --bsp "rt-thread/bsp/artinchip/$TARGET" --qemu ".cache/boot/qemu-system-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: github.repository == 'boa-z/artinchip-firmware' && github.event_name != 'pull_request'
+        with:
+          name: ${{ inputs.system }}-${{ matrix.target }}
+          path: artifacts/${{ matrix.target }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    needs: build
+    if: >-
+      github.repository == 'boa-z/artinchip-firmware' && github.event_name != 'pull_request' &&
+      (inputs.scope == 'all' || inputs.scope == inputs.system)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: ${{ inputs.system }}-*
+          path: artifacts
+      - name: Install FIT verification tools
+        if: inputs.system == 'rtthread'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y device-tree-compiler u-boot-tools
+      - name: Assemble and check a complete release from the installed package
+        run: |
+          for path in artifacts/"$AICFW_OS"-*; do mv "$path" "artifacts/${path#*-}"; done
+          python3 -m pip install --no-deps --target "$RUNNER_TEMP/package" .
+          export PYTHONPATH="$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP"
+          mkdir release
+          tag="$AICFW_OS-build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          python3 -m artinchip_firmware.release stage release/assets "$tag" "$GITHUB_SHA" \
+            --os "$AICFW_OS" --root "$GITHUB_WORKSPACE/artifacts"
+          python3 -m artinchip_firmware.release notes release/assets/release.json "$GITHUB_RUN_ID" > release/notes.md
+          (cd release/assets && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: release-${{ inputs.system }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: stage
+    if: >-
+      inputs.publish && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: publish-${{ inputs.system }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-${{ inputs.system }}
+          path: release
+      - name: Publish and verify downloaded files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/publish.sh

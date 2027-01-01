@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import hashlib
 
 from .formats import encode_aiburn, parse_aiburn, partition_map, require
-from .registry import BOARDS, D133, D213, D213_RT, D33X, LINUX, LOCK, RTTHREAD, TARGETS
+from .registry import BOARDS, D133, D213, D213_RT, D33X, LINUX, LOCKS, RTTHREAD, TARGETS
 
 INFO = ('image.info', '', 0xffffffff, 'required', 'info.bin')
 
@@ -85,8 +85,9 @@ def profile(config):
         require(0 <= address <= 0xffffffff, f'Invalid load address: {name}')
         for region in partitions.split(';') if partitions else ():
             require(region.split(':')[0] in layout, f'Unknown partition for {name}: {region}')
-    stock = LOCK[config['stock']]
-    require(stock.keys() <= names - {'image.info'}, f"Unknown stock component: {config['target']}")
+    stock = LOCKS[config['os']].get(config['stock'])
+    require(isinstance(stock, dict) and stock.keys() <= names - {'image.info'},
+            f"Unknown stock component: {config['target']}")
     return Profile(config['platform'], config['product'], layout, entries, stock, rt,
                    storage['media'], storage['page_kib'], storage['block_kib'])
 

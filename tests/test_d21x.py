@@ -12,7 +12,8 @@ from unittest.mock import patch
 
 from artinchip_firmware import check_aic, rtthread
 from artinchip_firmware.bundle import publish, validate
-from artinchip_firmware.profiles import D133, D213, D213_RT, LOCK, PROFILES
+from artinchip_firmware.rtthread import LOCK
+from artinchip_firmware.profiles import D133, D213_RT, PROFILES
 
 
 class TestD213RT(unittest.TestCase):
@@ -39,7 +40,7 @@ class TestD213RT(unittest.TestCase):
         raw = D213_RT.upper().encode()
         files['image.target.os'] = rtthread.fit(raw, 42)
         data = board.encode(files)
-        for wrong in (D133, D213, D213_RT):
+        for wrong in PROFILES:
             with self.assertRaises(ValueError):
                 PROFILES[wrong].verify(data)
         with patch.dict(PROFILES, {D213_RT: replace(board, stock={})}):

@@ -10,7 +10,7 @@ and stock.lock.json in their respective board directories.
 
 D133 and D213 board data and the reference image format come from ArtInChip Luban-Lite.
 https://github.com/boa-z/luban-lite/tree/90a740fe9c1b663ea52ec3f7e1af35acde200aea
-The exact paths and digests of build inputs are in artinchip_firmware/inputs.lock.json.
+The exact paths and digests of build inputs are in the per-OS lock files in artinchip_firmware/.
 The SDK, its bootloader and PBP, RT-Thread, the toolchain and any Linux
 components retain their respective licenses. The MIT license for this
 package does not cover those external components or generated images.

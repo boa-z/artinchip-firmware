@@ -12,8 +12,9 @@ import zlib
 
 from .formats import check_aic, fdtget, inspect_fit, require, sha256
 from .profiles import PROFILES
-from .registry import D133, D213_RT, LOCK, ROOT, TARGETS
+from .registry import D133, D213_RT, LOCKS, ROOT, TARGETS
 
+LOCK = LOCKS['rtthread']
 BASE = 0x40000000
 PAGE = 2048
 OS_LIMIT = PROFILES[D133].layout['os']['size']

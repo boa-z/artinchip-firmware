@@ -12,11 +12,16 @@ DOWNLOAD = PROJECT + '/releases/download'
 LABELS = {'rtthread': 'RT-Thread', 'linux': 'Linux'}
 
 
-def hardware():
-    return dict(schema_version=1, boards=list(BOARDS.values()), targets=[
+def boards(system):
+    ids = {c['board'] for c in TARGETS.values() if c['os'] == system}
+    return [board for key, board in BOARDS.items() if key in ids]
+
+
+def hardware(system):
+    return dict(schema_version=1, os=system, boards=boards(system), targets=[
         dict(target=t, board=c['board'], os=c['os'], platform=c['platform'],
              partitions=PROFILES[t].layout, warning=c['warning'])
-        for t, c in TARGETS.items()])
+        for t, c in TARGETS.items() if c['os'] == system])
 
 
 def history(records):
@@ -38,7 +43,9 @@ def history(records):
 
 
 def catalog(index):
-    records = list(history(read_json(ROOT / 'verification.json')))
+    system = index['os']
+    records = list(history(read_json(ROOT / f'{system}.verification.json')))
+    require(all(TARGETS[r['target']]['os'] == system for r in records), 'Wrong OS for verification')
     entries = []
     for build in index['builds']:
         target = build['target']
@@ -52,14 +59,17 @@ def catalog(index):
                             warning=TARGETS[target]['warning'], latest=latest,
                             stable=next((r for r in prior if r.get('stable')), None),
                             verification=prior))
-    return dict(schema_version=1, boards=list(BOARDS.values()), firmware=entries)
+    return dict(schema_version=1, os=system, boards=boards(system), firmware=entries)
 
 
-def rows(base, rst=False):
-    yield ['Board', 'Memory', *LABELS.values()]
+def rows(bases, rst=False):
+    yield ['Board', 'Memory', *(LABELS[system] for system in bases)]
     for board, hw in BOARDS.items():
+        if not any(c['board'] == board and c['os'] in bases for c in TARGETS.values()):
+            continue
         row = [hw['name'], f"{hw['soc']} · {hw['ram_mib']} MiB {hw['memory']}"]
-        for system, title in LABELS.items():
+        for system, base in bases.items():
+            title = LABELS[system]
             target = next((t for t, c in TARGETS.items() if c['board'] == board and c['os'] == system), None)
             if target:
                 url = f'{base}/{target}.img'
@@ -75,15 +85,17 @@ def readme():
     start = content.index('.. begin-downloads') + len('.. begin-downloads')
     end = content.index('.. end-downloads', start)
     table = '\n\n.. list-table::\n   :header-rows: 1\n\n'
-    for row in rows(PROJECT + '/releases/latest/download', rst=True):
+    bases = {os: f'{DOWNLOAD}/{tag}' for os, tag in read_json(ROOT / 'downloads.json').items()}
+    for row in rows(bases, rst=True):
         table += '   * - ' + '\n     - '.join(row) + '\n'
     return content[:start] + table + '\n' + content[end:]
 
 
 def notes(index, run):
     base = DOWNLOAD + '/' + index['tag']
-    table = ['| ' + ' | '.join(row) + ' |' for row in rows(base)]
-    table.insert(1, '| ' + ' | '.join(['---'] * (len(LABELS) + 2)) + ' |')
+    system = index['os']
+    table = ['| ' + ' | '.join(row) + ' |' for row in rows({system: base})]
+    table.insert(1, '| --- | --- | --- |')
     lines = ['Download **one .img** for your board and OS. Back up the board before flashing '
              'a full image in AiBurn. Check NAND geometry in [boards.json](' + base + '/boards.json).',
              '', *table, '']
@@ -101,7 +113,7 @@ def notes(index, run):
         lines.append(f"- [{target}]({source}) · {TARGETS[target]['warning']}{boot}")
     lines += ['', 'All images passed offline flash planning. See [firmware.json](' + base +
               '/firmware.json) for hardware reports and stable selections. Latest builds may be untested on hardware.',
-              'Separate ITBs are for inspection. Verify your selected image with '
+              'Verify your selected image with '
               '`sha256sum --ignore-missing -c SHA256SUMS` from the same release.', '',
               f"[Release index]({base}/release.json) · [Checksums]({base}/SHA256SUMS) · "
               f"[Build log]({PROJECT}/actions/runs/{run}) · [Notices]({PROJECT}/blob/{index['commit']}/NOTICE)"]

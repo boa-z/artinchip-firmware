@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import subprocess
 
-from . import rtthread
 from .bundle import artifacts, check_plan, publish, validate
 from .formats import parse_aiburn, require
 from .profiles import PROFILES
@@ -22,6 +21,8 @@ def run(args):
         print(json.dumps(dict(media=media, components=[part.record() for part in parts]), indent=2))
         return
 
+    if args.command == 'rtthread' or getattr(args, 'bsp', None):
+        from . import rtthread
     target = args.target
     profile = PROFILES[target]
     if args.command == 'extract':
