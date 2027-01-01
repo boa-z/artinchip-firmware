@@ -94,7 +94,10 @@ def notes(index, run):
         else:
             source = 'https://github.com/boa-z/artinchip-linux/releases/tag/' + index['linux_release']
         checks = build['checks']
-        boot = ' QEMU NAND boot passed with initialized DDR.' if checks.get('qemu_boot') == 'passed' else ''
+        boot = ''
+        if checks.get('qemu_boot') == 'passed':
+            mode = 'the original PBP' if checks['emulator']['run_pbp'] else 'initialized DDR'
+            boot = f' QEMU NAND boot passed with {mode}.'
         lines.append(f"- [{target}]({source}) · {TARGETS[target]['warning']}{boot}")
     lines += ['', 'All images passed offline flash planning. See [firmware.json](' + base +
               '/firmware.json) for hardware reports and stable selections. Latest builds may be untested on hardware.',

@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: MIT
-"""Boot the packaged D213 RT-Thread targets on disposable W25N01GV NAND."""
-import argparse
+"""Boot the packaged D133 or D213 RT-Thread targets on disposable W25N01GV NAND."""
 import hashlib
 import os
 from pathlib import Path
+import re
 import select
 import struct
 import subprocess
 import tempfile
 import time
 
-from artinchip_firmware.bundle import validate
-from artinchip_firmware.formats import require
-from artinchip_firmware.profiles import D213_RT, PROFILES
-from artinchip_firmware.rtthread import PAGE, spl_pages
+from .formats import require
+from .profiles import PROFILES
+from .registry import TARGETS
+from .rtthread import PAGE, spl_pages
 
 
-def page_table(spl):
+def page_table(spl, target):
     """Two columns of 101 page addresses and checksums, including the table itself."""
     def checksum(data):
         return ~sum(x for x, in struct.iter_unpack('<I', data)) & 0xffffffff
@@ -35,24 +35,22 @@ def page_table(spl):
         else:
             struct.pack_into('<II', table, record + 4, row, value)
     struct.pack_into('<I', table, 36, checksum(table))
-    # First page of the matching Luban-Lite mk_image.py -b programmer image.
-    require(hashlib.sha256(table).hexdigest() ==
-            '2c14eaa0481274d47cd8a40e9f50d7a17a0d89340f0ea6c6df55f7022eaf318c',
-            'Unexpected SDK AICP page')
+    expected = TARGETS[target]['qemu']['page_table_sha256']
+    require(hashlib.sha256(table).hexdigest() == expected, 'Unexpected AICP page')
     return table
 
 
-def nand_image(image, nand):
-    _, parts = validate(D213_RT, image.read_bytes())
+def nand_image(parts, nand, target):
     with nand.open('wb') as stream:
         stream.write(b'\xff' * (PAGE + 64) * 65536)
         for part in parts:
             if not part.name.startswith('image.target.'):
                 continue
-            region = PROFILES[D213_RT].layout[part.partition]
+            region = PROFILES[target].layout[part.partition]
             data = part.payload
             if part.partition == 'spl':
-                data = page_table(data) + data
+                data = page_table(data, target) + data
+            require(len(data) <= region['size'], f'NAND overflow: {part.partition}')
             stream.seek(region['offset'] // PAGE * (PAGE + 64))
             for pos in range(0, len(data), PAGE):
                 stream.write(data[pos:pos + PAGE].ljust(PAGE + 64, b'\xff'))
@@ -70,34 +68,57 @@ def wait_for(process, marker):
         print(chunk.decode(errors='replace'), end='', flush=True)
         output.extend(chunk)
         require(b'Exception' not in output and b'assertion failed' not in output,
-                'D213 boot failed')
-    return output
+                'RT-Thread boot failed')
+    return bytes(output)
 
 
-def boot(qemu, machine, image):
+def verify_boot(target, result):
+    config = TARGETS[target]
+    test = config['qemu']
+    require(result.get('machine') == test['machine'] and result.get('run_pbp') is test['run_pbp'],
+            'Wrong QEMU machine or boot mode')
+    missing = set(test['devices']) - set(result.get('devices', []))
+    require(not missing, f'Missing devices {missing}')
+    available = result.get('available_bytes', 0)
+    low, high = test['min_heap_mib'], config['boot']['app_mib']
+    require(low << 20 < available < high << 20, f'Unexpected free heap: {available}')
+
+
+def boot(qemu, parts, target):
+    config = TARGETS[target]
+    test = config['qemu']
+    machine = test['machine'] + ',boot-nand=on'
+    if test['run_pbp']:
+        machine += ',run-pbp=on'
+
     with tempfile.TemporaryDirectory() as tmp:
         nand = Path(tmp) / 'nand.raw'
-        nand_image(image, nand)
-        cmd = [qemu, '-M', machine + ',boot-nand=on', '-display', 'none', '-serial', 'stdio',
+        nand_image(parts, nand, target)
+        cmd = [qemu, '-M', machine, '-display', 'none', '-serial', 'stdio',
                '-monitor', 'none', '-drive', f'if=none,id=nand,format=raw,file={nand},snapshot=on',
                '-device', 'w25n01gv,bus=qspi0,drive=nand']
+        if test['run_pbp']:
+            cmd += ['-L', qemu.parent]
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT) as process:
             try:
                 log = wait_for(process, b'msh >')
-                for marker in (b'FDT CRC32 verify OK', b'Thread Operating System', D213_RT.upper().encode()):
+                for marker in (b'FDT CRC32 verify OK', b'Thread Operating System', target.upper().encode()):
                     require(marker in log, f'Missing NAND boot marker {marker!r}')
+                process.stdin.write(b'list device\r')
+                process.stdin.flush()
+                listing = wait_for(process, b'msh >')
+                names = {line.split()[0] for line in listing.splitlines() if line.split()}
+                expected = {name.encode() for name in test['devices']}
                 process.stdin.write(b'free\r')
                 process.stdin.flush()
-                require(b'available' in wait_for(process, b'msh >'), 'No MSH heap report')
+                report = wait_for(process, b'msh >')
+                match = re.search(rb'available\s*:\s*(\d+)', report)
+                require(match, 'No MSH heap report')
+                result = dict(machine=test['machine'], run_pbp=test['run_pbp'],
+                              devices=sorted(name.decode() for name in names & expected),
+                              available_bytes=int(match[1]))
+                verify_boot(target, result)
+                return result
             finally:
                 process.kill()
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('qemu')
-    parser.add_argument('image', type=Path)
-    parser.add_argument('--machine', default='artinchip-d21x-d213ecv-demo')
-    args = parser.parse_args()
-    boot(args.qemu, args.machine, args.image)

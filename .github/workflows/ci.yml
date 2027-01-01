@@ -100,19 +100,31 @@ jobs:
         if: matrix.qemu
         id: emulator
         with:
-          path: .cache/emulator/qemu-system-riscv64
-          key: qemu-ubuntu24-${{ runner.arch }}-${{ env.QEMU_REV }}
+          path: .cache/boot
+          key: nand-v2-ubuntu24-${{ runner.arch }}-${{ matrix.arch }}-${{ matrix.machine }}-${{ env.QEMU_REV }}
       - name: Prepare the NAND boot emulator
         if: matrix.qemu
+        env:
+          arch: ${{ matrix.arch }}
+          machine: ${{ matrix.machine }}
         run: |
-          sudo apt-get install -y ninja-build libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev
+          sudo apt-get install -y ninja-build libglib2.0-dev zlib1g-dev libfdt-dev
           if [[ '${{ steps.emulator.outputs.cache-hit }}' != true ]]; then
             git init -q .cache/qemu
             git -C .cache/qemu fetch --depth=1 https://github.com/boa-z/qemu-artinchip.git "$QEMU_REV"
             git -C .cache/qemu checkout --detach "$QEMU_REV"
-            mkdir -p .cache/emulator
-            (cd .cache/emulator && ../qemu/configure --target-list=riscv64-softmmu --enable-fdt=system \
-              --disable-docs --disable-werror && ninja -j4 qemu-system-riscv64)
+            mkdir -p .cache/emulator .cache/boot
+            if [[ $machine == artinchip-d13x-demo88-nand ]]; then
+              # Match the 16 MiB D133CCS installed on the target board.
+              board=.cache/qemu/hw/riscv/artinchip_d13x_boards.c
+              grep -Fxq '#define D13X_PSRAM_SIZE (8 * MiB)' "$board"
+              sed -i 's/^#define D13X_PSRAM_SIZE .*/#define D13X_PSRAM_SIZE (16 * MiB)/' "$board"
+              cp .cache/qemu/pc-bios/artinchip-d13x-nand-rom.bin .cache/boot/
+            fi
+            (cd .cache/emulator && ../qemu/configure --target-list="$arch-softmmu" --enable-fdt=system \
+              --disable-docs --disable-werror --disable-debug-info --without-default-features \
+              --enable-tcg && ninja -j4 "qemu-system-$arch")
+            cp ".cache/emulator/qemu-system-$arch" .cache/boot/
           fi
       - name: Reassemble the pinned artinchip-linux release and compare all bytes
         if: matrix.os == 'linux'
@@ -131,7 +143,7 @@ jobs:
       - name: Verify flash plan, reference images, upstream manifests and configured boot tests
         run: |
           python3 -m artinchip_firmware.release check-build "$TARGET" "artifacts/$TARGET" \
-            --bsp "rt-thread/bsp/artinchip/$TARGET" --qemu .cache/emulator/qemu-system-riscv64
+            --bsp "rt-thread/bsp/artinchip/$TARGET" --qemu ".cache/boot/qemu-system-${{ matrix.arch }}"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: github.repository == 'boa-z/artinchip-firmware' && github.event_name != 'pull_request'
         with:

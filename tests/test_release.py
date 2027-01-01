@@ -3,12 +3,28 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from artinchip_firmware import catalog
+from artinchip_firmware import catalog, nand_boot
 from artinchip_firmware.profiles import D133, D213, D213_RT, D33X, PROFILES
 from artinchip_firmware.release import matrix, stage
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_boot_contract(self):
+        d133, = matrix(D133)
+        d213, = matrix(D213_RT)
+        self.assertEqual((d133['arch'], d213['arch']), ('riscv32', 'riscv64'))
+        self.assertFalse(any(job['qemu'] for job in matrix('linux')))
+        result = dict(machine=d133['machine'], run_pbp=True, devices=['uart0'],
+                      available_bytes=15 << 20)
+        nand_boot.verify_boot(D133, result)
+        with self.assertRaisesRegex(ValueError, 'machine'):
+            nand_boot.verify_boot(D213_RT, result)
+        with self.assertRaisesRegex(ValueError, 'Missing devices'):
+            nand_boot.verify_boot(D213_RT, dict(result, machine=d213['machine'], run_pbp=False))
+        for mib in (8, 16):
+            with self.assertRaisesRegex(ValueError, 'heap'):
+                nand_boot.verify_boot(D133, dict(result, available_bytes=mib << 20))
+
     def test_download_table(self):
         self.assertEqual(catalog.readme(), Path('README.rst').read_text(),
                          'Refresh the table with python3 -m artinchip_firmware.release readme')

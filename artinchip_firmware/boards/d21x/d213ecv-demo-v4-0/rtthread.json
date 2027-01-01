@@ -32,5 +32,11 @@
   },
   "warning": "RT-Thread and Linux have different partition maps. Switch systems with a full image.",
   "pbp": "d21x.pbp",
-  "qemu_test": "boot_d213.py"
+  "qemu": {
+    "machine": "artinchip-d21x-d213ecv-demo",
+    "run_pbp": false,
+    "page_table_sha256": "2c14eaa0481274d47cd8a40e9f50d7a17a0d89340f0ea6c6df55f7022eaf318c",
+    "devices": ["uart0", "gpio", "wdt", "rtc", "i2c0", "i2c3", "adc0"],
+    "min_heap_mib": 64
+  }
 }

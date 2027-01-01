@@ -30,5 +30,12 @@
     "epoch": 1798736113,
     "sha256": "266551c1c331913c095c5956249023243d201b76b6f157294b65bb4dbc6e0716"
   },
-  "warning": "Requires D133CCS with 16 MiB PSRAM despite the D133CBS board marking."
+  "warning": "Requires D133CCS with 16 MiB PSRAM despite the D133CBS board marking.",
+  "qemu": {
+    "machine": "artinchip-d13x-demo88-nand",
+    "run_pbp": true,
+    "page_table_sha256": "d86ba30c7d78abf9eb5380783f184f90912eb8ba3bf7f2c74aa66e2c371afd3b",
+    "devices": ["uart0"],
+    "min_heap_mib": 8
+  }
 }

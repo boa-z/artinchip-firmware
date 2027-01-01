@@ -6,9 +6,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
-from . import catalog, rtthread
+from . import catalog, nand_boot, rtthread
 from .bundle import artifacts, check_plan, validate
 from .formats import require, sha256
 from .profiles import LINUX, LOCK, PROFILES, RTTHREAD, TARGETS
@@ -22,9 +21,11 @@ def matrix(scope):
     for target, config in TARGETS.items():
         system, family = config['os'], config['family']
         if scope in ('all', system, family, target):
-            jobs.append(dict(target=target, os=system, board=config['board'], soc=family,
-                             qemu=bool(config.get('qemu_test')),
-                             revision=revisions.get(target, LOCK['linux_commit'])))
+            job = dict(target=target, os=system, board=config['board'], soc=family,
+                       qemu='qemu' in config, revision=revisions.get(target, LOCK['linux_commit']))
+            if job['qemu']:
+                job.update(arch=f"riscv{config['boot']['elf_bits']}", machine=config['qemu']['machine'])
+            jobs.append(job)
     require(jobs, f'Unknown build scope: {scope}')
     return jobs
 
@@ -73,9 +74,7 @@ def check_build(target, folder, bsp=None, qemu=None, sdk=None):
                       compiler=subprocess.check_output([gcc, '--version'], text=True).splitlines()[0])
         if job['qemu']:
             require(qemu, 'Missing QEMU binary')
-            script = Path('tests') / TARGETS[target]['qemu_test']
-            subprocess.run([sys.executable, script, qemu, image], check=True,
-                           env=dict(os.environ, PYTHONPATH=str(Path.cwd())))
+            checks['emulator'] = nand_boot.boot(qemu, parts, target)
             checks['qemu_boot'] = 'passed'
     else:
         upstream(target, folder, report['sha256'])
@@ -91,6 +90,8 @@ def read_checks(job, folder, report):
     if job['qemu']:
         required.append('qemu_boot')
     require(all(checks.get(key) == 'passed' for key in required), 'Incomplete build checks')
+    if job['qemu']:
+        nand_boot.verify_boot(job['target'], checks.get('emulator', {}))
     if job['os'] == 'rtthread':
         require(checks['bin_sha256'] == report['fit']['images'][0]['sha256'], 'Wrong BSP digest')
     return checks
