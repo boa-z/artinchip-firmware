@@ -9,7 +9,7 @@ import subprocess
 from .bundle import artifacts, check_plan, publish, validate
 from .formats import parse_aiburn, require
 from .profiles import PROFILES
-from .registry import D133, LINUX, RTTHREAD, SYSTEMS, TARGETS
+from .registry import ACTIVE_SYSTEMS, D133, LINUX, RTTHREAD, TARGETS
 
 
 def run(args):
@@ -21,8 +21,6 @@ def run(args):
         print(json.dumps(dict(media=media, components=[part.record() for part in parts]), indent=2))
         return
 
-    if args.command == 'rtthread' or getattr(args, 'bsp', None):
-        from . import rtthread
     target = args.target
     profile = PROFILES[target]
     if args.command == 'extract':
@@ -32,6 +30,8 @@ def run(args):
             if part.name != 'image.info':
                 (args.out / part.name).write_bytes(part.payload)
     elif args.command == 'rtthread':
+        from . import rtthread
+
         binary = rtthread.read_bsp(args.bsp, target)
         epoch = int(os.environ.get('SOURCE_DATE_EPOCH', '1767225600'))
         inputs = rtthread.resources(args.sdk, target)
@@ -45,7 +45,11 @@ def run(args):
         publish(target, {n: (args.components / n).read_bytes() for n in inputs}, args.out)
     else:
         require(not args.bsp or target in RTTHREAD, '--bsp requires an RT-Thread target')
-        binary = rtthread.read_bsp(args.bsp, target) if args.bsp else None
+        binary = None
+        if args.bsp:
+            from . import rtthread
+
+            binary = rtthread.read_bsp(args.bsp, target)
         folder = args.image.is_dir()
         image = args.image / (target + '.img') if folder else args.image
         data = image.read_bytes()
@@ -63,22 +67,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     targets = commands.add_parser('targets', help='List registered firmware targets')
-    targets.add_argument('--os', choices=SYSTEMS)
+    targets.add_argument('--os', choices=ACTIVE_SYSTEMS)
     show = commands.add_parser('inspect', help='List CRC-checked components without board checks')
     show.add_argument('image', type=Path)
-    rt = commands.add_parser('rtthread', help='Package a native RT-Thread BSP build')
-    rt.add_argument('target', nargs='?', choices=RTTHREAD, default=D133)
-    rt.add_argument('--bsp', type=Path, required=True, help='Directory with rtthread.elf and rtthread.bin')
-    rt.add_argument('--sdk', type=Path, help='Offline Luban-Lite source tree at the locked revision')
-    extract = commands.add_parser('extract', help='Extract a verified Linux image into a new directory')
-    extract.add_argument('target', choices=LINUX)
-    extract.add_argument('image', type=Path)
-    extract.add_argument('--out', type=Path, required=True)
-    linux = commands.add_parser('assemble', help='Package prepared Linux components')
-    linux.add_argument('target', choices=LINUX)
-    linux.add_argument('--components', type=Path, required=True, help='Files named by AIC.FW component')
-    for build in (rt, linux):
-        build.add_argument('--out', type=Path, required=True, help='Dedicated artifact directory')
+    if RTTHREAD:
+        rt = commands.add_parser('rtthread', help='Package a native RT-Thread BSP build')
+        rt.add_argument('target', nargs='?', choices=RTTHREAD, default=D133)
+        rt.add_argument('--bsp', type=Path, required=True, help='Directory with rtthread.elf and rtthread.bin')
+        rt.add_argument('--sdk', type=Path, help='Offline Luban-Lite source tree at the locked revision')
+        rt.add_argument('--out', type=Path, required=True, help='Dedicated artifact directory')
+    if LINUX:
+        extract = commands.add_parser('extract', help='Extract a verified Linux image into a new directory')
+        extract.add_argument('target', choices=LINUX)
+        extract.add_argument('image', type=Path)
+        extract.add_argument('--out', type=Path, required=True)
+        linux = commands.add_parser('assemble', help='Package prepared Linux components')
+        linux.add_argument('target', choices=LINUX)
+        linux.add_argument('--components', type=Path, required=True, help='Files named by AIC.FW component')
+        linux.add_argument('--out', type=Path, required=True, help='Dedicated artifact directory')
     check = commands.add_parser('verify', help='Verify one image or a complete artifact directory')
     check.add_argument('target', choices=PROFILES)
     check.add_argument('image', type=Path)

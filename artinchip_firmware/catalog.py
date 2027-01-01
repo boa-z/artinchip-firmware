@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .formats import require
 from .profiles import PROFILES
-from .registry import BOARDS, ROOT, TARGETS, read_json
+from .registry import ACTIVE_OS, BOARDS, ROOT, SYSTEMS, TARGETS, read_json
 
 PROJECT = 'https://github.com/boa-z/artinchip-firmware'
 DOWNLOAD = PROJECT + '/releases/download'
@@ -80,12 +80,15 @@ def rows(bases, rst=False):
 
 
 def readme():
+    require(ACTIVE_OS is None, 'Unset AICFW_OS to render the complete download table')
     path = Path('README.rst')
     content = path.read_text()
     start = content.index('.. begin-downloads') + len('.. begin-downloads')
     end = content.index('.. end-downloads', start)
     table = '\n\n.. list-table::\n   :header-rows: 1\n\n'
-    bases = {os: f'{DOWNLOAD}/{tag}' for os, tag in read_json(ROOT / 'downloads.json').items()}
+    tags = read_json(ROOT / 'downloads.json')
+    require(set(tags) == set(SYSTEMS), 'Missing or unknown OS download tag')
+    bases = {system: f'{DOWNLOAD}/{tags[system]}' for system in SYSTEMS}
     for row in rows(bases, rst=True):
         table += '   * - ' + '\n     - '.join(row) + '\n'
     return content[:start] + table + '\n' + content[end:]

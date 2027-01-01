@@ -34,11 +34,8 @@ jobs:
           if [[ $AICFW_OS == rtthread ]]; then
             sudo apt-get update -qq
             sudo apt-get install -y device-tree-compiler u-boot-tools
-            python3 -m unittest discover -s tests -p 'test_d*.py' -v
-          else
-            python3 -m unittest discover -s tests -p test_bundle.py -v
           fi
-          python3 -m unittest discover -s tests -p test_staging.py -v
+          make check
 
   build:
     needs: plan
@@ -146,8 +143,11 @@ jobs:
           curl -fsSL --retry 4 -o "artifacts/$TARGET/$TARGET.upstream.json" "${url%.img}.json"
       - name: Verify flash plan, reference images, upstream manifests and configured boot tests
         run: |
-          python3 -m artinchip_firmware.release check-build "$TARGET" "artifacts/$TARGET" \
-            --bsp "rt-thread/bsp/artinchip/$TARGET" --qemu ".cache/boot/qemu-system-${{ matrix.arch }}"
+          args=()
+          if [[ $AICFW_OS == rtthread ]]; then
+            args=(--bsp "rt-thread/bsp/artinchip/$TARGET" --qemu ".cache/boot/qemu-system-${{ matrix.arch }}")
+          fi
+          python3 -m artinchip_firmware.release check-build "$TARGET" "artifacts/$TARGET" "${args[@]}"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: github.repository == 'boa-z/artinchip-firmware' && github.event_name != 'pull_request'
         with:
@@ -208,6 +208,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: release-${{ inputs.system }}

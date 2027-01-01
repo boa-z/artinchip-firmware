@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Route work without importing either OS's firmware or input locks."""
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ def changed_systems(paths):
             systems.add('linux')
         elif path not in ('README.rst', 'artinchip_firmware/downloads.json'):
             return SYSTEMS  # Shared code, hardware or workflow.
-    return sorted(systems) or SYSTEMS
+    return sorted(systems)
 
 
 def select(scope, before):
@@ -27,7 +28,7 @@ def select(scope, before):
     if scope == 'all':
         if not before or not before.strip('0'):
             return SYSTEMS
-        diff = subprocess.run(['git', 'diff', '--name-only', before, 'HEAD'], capture_output=True, text=True)
+        diff = subprocess.run(['git', 'diff', '--no-renames', '--name-only', before, 'HEAD'], capture_output=True, text=True)
         return changed_systems(diff.stdout.splitlines()) if diff.returncode == 0 else SYSTEMS
     systems = set()
     for system in SYSTEMS:
@@ -39,5 +40,17 @@ def select(scope, before):
     return sorted(systems)
 
 
+def current(system, commit, head):
+    if head == commit:
+        return True
+    if subprocess.run(['git', 'merge-base', '--is-ancestor', commit, head]).returncode:
+        return False
+    paths = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', commit, head], text=True)
+    return system not in changed_systems(paths.splitlines())
+
+
 if __name__ == '__main__':
-    print('systems=' + json.dumps(select(*sys.argv[1:])))
+    if sys.argv[1] == '--current' and len(sys.argv) == 5:
+        print('current' if current(*sys.argv[2:]) else 'superseded')
+    else:
+        print('systems=' + json.dumps(select(*sys.argv[1:])))

@@ -162,7 +162,7 @@ on the previous combined release.
 
 Each workflow stages and verifies a complete directory before publishing.
 The publish job downloads the draft, compares all bytes and checks that
-main still points at the tested commit. ``release.json`` records source
+main has no newer changes affecting this OS. ``release.json`` records source
 revisions, image hashes and build checks. ``boards.json`` lists hardware
 and partition maps in bytes. ``firmware.json`` links the images and hardware
 reports from ``<os>.verification.json``. Reports apply only to a matching
@@ -188,7 +188,7 @@ by ``release check-build``. Linux also needs the original upstream manifests.
 
 .. code-block:: sh
 
-   AICFW_OS=linux python3 -m artinchip_firmware.release stage out/linux-release linux-test "$(git rev-parse HEAD)" --os linux --root artifacts/linux
+   AICFW_OS=linux python3 -m artinchip_firmware.release stage linux-release linux-test "$(git rev-parse HEAD)" --os linux --root artifacts/linux
 
 Use the CLI in a downstream build
 ---------------------------------

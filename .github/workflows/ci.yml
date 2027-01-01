@@ -33,6 +33,7 @@ jobs:
 
   firmware:
     needs: route
+    if: needs.route.outputs.systems != '[]'
     strategy:
       fail-fast: false
       matrix:

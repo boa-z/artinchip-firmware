@@ -3,11 +3,18 @@ PYTHON ?= python3
 TARGET ?= d133cbs-qfn88-v1-2
 OUT ?= artifacts/$(TARGET)
 JOBS ?= 4
+ifneq ($(AICFW_OS),linux)
 RT_TARGETS := $(shell $(PYTHON) -m artinchip_firmware targets --os rtthread)
+endif
 .PHONY: check build image verify
 
 check:
+ifeq ($(AICFW_OS),)
 	$(PYTHON) -m unittest discover -s tests -v
+else
+	$(PYTHON) -m unittest discover -s tests -p '$(if $(filter linux,$(AICFW_OS)),test_bundle.py,test_d*.py)' -v
+	$(PYTHON) -m unittest discover -s tests -p test_staging.py -v
+endif
 
 build:
 	@test -n "$(BSP)" && test "$(notdir $(abspath $(BSP)))" = "$(TARGET)" || { echo "Set BSP to the RT-Thread directory for $(TARGET)"; exit 2; }
