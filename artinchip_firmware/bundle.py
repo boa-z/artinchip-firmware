@@ -9,7 +9,8 @@ import zlib
 
 from . import rtthread
 from .formats import require, sha256
-from .profiles import BOARDS, LOCK, PROFILES, RTTHREAD, TARGETS
+from .profiles import PROFILES
+from .registry import BOARDS, LOCK, RTTHREAD, TARGETS
 
 
 def validate(target, image, binary=None):

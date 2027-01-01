@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MIT
 """Render download tables and digest-bound release channels from the registry."""
-import json
 import re
 from pathlib import Path
 
 from .formats import require
 from .profiles import PROFILES
-from .registry import BOARDS, ROOT, TARGETS
+from .registry import BOARDS, ROOT, TARGETS, read_json
 
 PROJECT = 'https://github.com/boa-z/artinchip-firmware'
 DOWNLOAD = PROJECT + '/releases/download'
@@ -30,6 +29,7 @@ def history(records):
         seen.add((target, tag))
         require(record['hardware_boot'] in ('passed', 'operator_reported', 'failed')
                 and record['evidence'].startswith('https://'), 'Invalid board evidence')
+        require(isinstance(record.get('stable', False), bool), 'Expected boolean stable flag')
         if record.get('stable', False):
             require(record['hardware_boot'] == 'passed' and target not in stable,
                     'Stable needs one board-tested image per target')
@@ -38,7 +38,7 @@ def history(records):
 
 
 def catalog(index):
-    records = list(history(json.loads((ROOT / 'verification.json').read_text())))
+    records = list(history(read_json(ROOT / 'verification.json')))
     entries = []
     for build in index['builds']:
         target = build['target']

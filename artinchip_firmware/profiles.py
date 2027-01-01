@@ -4,7 +4,6 @@ from dataclasses import dataclass
 import hashlib
 
 from .formats import encode_aiburn, parse_aiburn, partition_map, require
-
 from .registry import BOARDS, D133, D213, D213_RT, D33X, LINUX, LOCK, RTTHREAD, TARGETS
 
 INFO = ('image.info', '', 0xffffffff, 'required', 'info.bin')
@@ -39,14 +38,15 @@ class Profile:
         return version, parts
 
 
-def linux_entries(ram, targets, files):
+def linux_entries(ram, targets, files, page=2, block=128):
     for name, address in ram.items():
         attrs = 'required;run' if name in ('ddr', 'spl') else 'required'
         yield 'image.updater.' + name, '', address, attrs, files.get(name, name + '.bin')
     yield INFO
     for name in targets:
         if name == 'rootfs':
-            part, attrs, filename = 'ubiroot:rootfs', 'ubi;required', 'rootfs_page_2k_block_128k.ubifs'
+            part, attrs = 'ubiroot:rootfs', 'ubi;required'
+            filename = f'rootfs_page_{page}k_block_{block}k.ubifs'
         else:
             part = 'env;env_r' if name == 'env' else name
             attrs, filename = 'mtd;required', files.get(name, f'target-{name}.bin')
@@ -76,9 +76,19 @@ def profile(config):
                                    int(boot['init_addr'], 0), int(boot['spl_addr'], 0))
     else:
         ram = {name: int(address, 0) for name, address in config['updaters'].items()}
-        entries = linux_entries(ram, config['targets'], config['files'])
-    return Profile(config['platform'], config['product'], layout, tuple(entries),
-                   LOCK[config['stock']], rt, storage['media'], storage['page_kib'], storage['block_kib'])
+        entries = linux_entries(ram, config['targets'], config['files'],
+                                storage['page_kib'], storage['block_kib'])
+    entries = tuple(entries)
+    names = {entry[0] for entry in entries}
+    require(len(names) == len(entries), 'Duplicate image component')
+    for name, partitions, address, *_ in entries:
+        require(0 <= address <= 0xffffffff, f'Invalid load address: {name}')
+        for region in partitions.split(';') if partitions else ():
+            require(region.split(':')[0] in layout, f'Unknown partition for {name}: {region}')
+    stock = LOCK[config['stock']]
+    require(stock.keys() <= names - {'image.info'}, f"Unknown stock component: {config['target']}")
+    return Profile(config['platform'], config['product'], layout, entries, stock, rt,
+                   storage['media'], storage['page_kib'], storage['block_kib'])
 
 
 PROFILES = {target: profile(config) for target, config in TARGETS.items()}

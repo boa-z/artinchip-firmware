@@ -11,8 +11,8 @@ import tempfile
 import zlib
 
 from .formats import check_aic, fdtget, inspect_fit, require, sha256
-from .profiles import D133, D213_RT, LOCK, PROFILES, TARGETS
-from .registry import ROOT
+from .profiles import PROFILES
+from .registry import D133, D213_RT, LOCK, ROOT, TARGETS
 
 BASE = 0x40000000
 PAGE = 2048

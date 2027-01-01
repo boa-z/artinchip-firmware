@@ -9,7 +9,8 @@ import subprocess
 from . import rtthread
 from .bundle import artifacts, check_plan, publish, validate
 from .formats import parse_aiburn, require
-from .profiles import D133, LINUX, PROFILES, RTTHREAD, TARGETS
+from .profiles import PROFILES
+from .registry import D133, LINUX, RTTHREAD, SYSTEMS, TARGETS
 
 
 def run(args):
@@ -61,7 +62,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     targets = commands.add_parser('targets', help='List registered firmware targets')
-    targets.add_argument('--os', choices=('linux', 'rtthread'))
+    targets.add_argument('--os', choices=SYSTEMS)
     show = commands.add_parser('inspect', help='List CRC-checked components without board checks')
     show.add_argument('image', type=Path)
     rt = commands.add_parser('rtthread', help='Package a native RT-Thread BSP build')
